@@ -43,30 +43,38 @@ TA53aFyGNfSAcrCaJi9QmA9x5W47nPJcf7
   <img src="docs/screenshots/users-en.webp" width="30%" alt="Users">
 </p>
 
-A native Android app that talks to your panel's API. Nothing to install on the server: install the app, add your panel's address and log in. Want the panel's own page instead? Each panel can also open as a built-in web panel, like the panel's PWA, but with all your servers in one app.
+A native Android app with a glass design that talks to your panel's API. Nothing to install on the server: install the app, add your panel's address and log in. Want the panel's own page instead? Each panel can also open as a built-in web panel, like the panel's PWA, but with all your servers in one app.
 
 ### Features
-- **Panels:** 3X-UI (including 3.x API tokens), Alireza X-UI and Marzban. Up to 20 panels, with a one-tap switcher.
-- **Web panel:** open any panel's own web page inside the app, signed in automatically. It works like the panel's PWA, except one app holds all your servers. Choose per panel whether a tap opens the app screens or the web panel.
-- **Server status:** live charts for CPU, RAM, swap, disk, network speed and open connections, plus uptime and panel stats. Restart Xray or the panel.
-- **Users:** search and filter (online, active, disabled, expired, depleted), add, edit, delete, enable/disable and reset traffic. Live per-user speed. QR codes, subscription links and config links. On 3X-UI 3.x one user can sit on several inbounds (including Hysteria and AmneziaWG), groups are picked from a list, and a whole group or chosen users can be attached to an inbound.
-- **Inbounds:** every protocol the panel offers: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard, AmneziaWG, MTProto, Mixed (SOCKS + HTTP), HTTP, Tunnel and TUN, with TCP, WS, gRPC, xHTTP, TLS and Reality (key generation included). Live speed per inbound.
-- **Outbounds:** add from a share link (`vless://`, `vmess://`, `trojan://`, `ss://`), or pick Direct, Block, WARP, SOCKS or HTTP. Edit, reorder and set the default.
-- **Routing:** domain strategy, drag-to-reorder rules, and a rule form for domains, IPs, ports, network, protocol and inbound tags.
-- **Panel settings:** every panel setting, grouped and searchable, plus the raw Xray config editor.
-- **Look:** two glass styles (Aurora and Frost), each in light and dark. Full Farsi and English UI with RTL support.
+Since 1.2, everything you can do in a 3X-UI 3.x panel is in the app too, in a new glass design.
+
+- **Panels:** 3X-UI (classic and 3.x, password or API token), Alireza X-UI and Marzban. Up to 20 panels, with a one-tap switcher.
+- **Live server status:** CPU, RAM, disk and network charts, history, panel and access logs, backup and restore, versions and geo files. Restart Xray or the panel.
+- **Users and groups:** one table with search, sort and filters; bulk extend, reset and delete; IPs and devices, usage history, import and export, QR codes, subscription and config links. On 3.x one user can sit on several inbounds, and a whole group can be attached to an inbound.
+- **Inbounds:** every protocol the panel offers (VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard, AmneziaWG, MTProto, Mixed, HTTP, Tunnel, TUN) with Reality and TLS. Clone, import and export, bulk actions, subscription order, Reality target watch and scanner, move an inbound to another server. Live speed per inbound.
+- **All of Xray:** outbounds (from a share link or Direct/Block/WARP/SOCKS/HTTP), routing with rule import and export, balancers, DNS, WARP, NordVPN, PIA, outbound subscriptions and a route tester.
+- **Hosts and nodes:** subscription hosts, the panel's nodes with each server's state and load, and subscription balancers.
+- **Security:** change the panel's username and password, two-factor sign-in with a QR code (the app makes the codes itself), API tokens.
+- **Every panel setting:** every group, searchable, including Telegram, email, Discord, WeChat, Happ and Incy, with a test button for each bot and the mail server. Raw Xray config editor.
+- **Web panel:** open any panel's own web page inside the app, signed in automatically. Like the panel's PWA, but one app holds all your servers. Choose per panel which view a tap opens.
+- **Look:** three glass styles (Glass, Aurora and Frost), each light and dark. Full Farsi and English UI with RTL support, and in-app updates.
 
 ### Screenshots
-| Panels | Outbounds | Routing |
+| Inbounds | Inbound actions | Xray |
 |---|---|---|
-| <img src="docs/screenshots/panels-fa.webp" width="240"> | <img src="docs/screenshots/outbounds-en.webp" width="240"> | <img src="docs/screenshots/routing-fa.webp" width="240"> |
-| **Server status** | **Panel settings** | **Styles** |
-| <img src="docs/screenshots/status-fa.webp" width="240"> | <img src="docs/screenshots/panel-settings-en.webp" width="240"> | <img src="docs/screenshots/styles-fa.webp" width="240"> |
+| <img src="docs/screenshots/inbounds-fa.webp" width="240"> | <img src="docs/screenshots/inbound-actions-en.webp" width="240"> | <img src="docs/screenshots/xray-fa.webp" width="240"> |
+| **Outbounds** | **Routing** | **Nodes** |
+| <img src="docs/screenshots/outbounds-en.webp" width="240"> | <img src="docs/screenshots/routing-fa.webp" width="240"> | <img src="docs/screenshots/nodes-en.webp" width="240"> |
+| **More** | **Panel settings** | **Server status** |
+| <img src="docs/screenshots/more-fa.webp" width="240"> | <img src="docs/screenshots/panel-settings-en.webp" width="240"> | <img src="docs/screenshots/status-fa.webp" width="240"> |
+| **User** | **Styles** | **Panels** |
+| <img src="docs/screenshots/user-detail-fa.webp" width="240"> | <img src="docs/screenshots/styles-fa.webp" width="240"> | <img src="docs/screenshots/panels-fa.webp" width="240"> |
 
 ### Install
 1. Open [Releases](https://github.com/Plus98ir/XUI-Manager/releases/latest) and download an APK:
    - `xui-manager-arm64-v8a-release.apk`: most phones from the last few years.
    - `xui-manager-universal.apk`: works everywhere (bigger file).
+   - `xui-manager-v1.2.0-build3.apk`: the same universal file, with the version in its name.
 2. Open the file on your phone and allow installing from this source.
 3. **Why does Google offer to scan the app?** This app isn't installed from Google Play, so Google doesn't know it yet and offers to check it before install. This happens with every app published outside Play. It's your choice: if you tap **Scan app**, Google checks the file itself and shows you the result. The app's code is open in this repository for anyone to read, and GitHub Actions builds it from here.
 
