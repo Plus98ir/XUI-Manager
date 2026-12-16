@@ -260,7 +260,7 @@ class NodesScreen extends StatelessWidget {
     return RecordsScreen(
       title: s.p('Nodes', 'نودها'),
       load: () async {
-        final o = asMap(await api.get('$_n/overview'));
+        final o = await api.nodesOverview();
         fleet = asMap(o['fleet']);
         master = asMap(o['master']);
         return [for (final r in asList(o['nodes'])) asMap(r)];
@@ -409,10 +409,16 @@ class _Fleet extends StatelessWidget {
       children: [
         KV(s.p('Nodes online', 'نودهای وصل'), ltr('$up / ${rows.length}'),
             color: up == rows.length ? okColor : warnColor),
-        KV(s.p('Users online', 'کاربران آنلاین'),
-            ltr('${asInt(fleet['onlineCount']) ?? 0} / ${asInt(fleet['clientCount']) ?? 0}')),
-        KV(s.p('On this server', 'روی همین سرور'),
-            ltr('${asInt(mc['onlineCount']) ?? 0} / ${asInt(mc['clientCount']) ?? 0}')),
+        // Panels up to 3x-ui v3.12 have no fleet summary: add up the nodes.
+        if (fleet.isNotEmpty)
+          KV(s.p('Users online', 'کاربران آنلاین'),
+              ltr('${asInt(fleet['onlineCount']) ?? 0} / ${asInt(fleet['clientCount']) ?? 0}'))
+        else
+          KV(s.p('Users online on nodes', 'کاربران آنلاین روی نودها'),
+              ltr('${sum('onlineCount')} / ${sum('clientCount')}')),
+        if (mc.isNotEmpty)
+          KV(s.p('On this server', 'روی همین سرور'),
+              ltr('${asInt(mc['onlineCount']) ?? 0} / ${asInt(mc['clientCount']) ?? 0}')),
         KV(s.p('Nodes’ speed', 'سرعت نودها'), '↓ ${fmtSpeed(sum('netDown'))}  ↑ ${fmtSpeed(sum('netUp'))}', ltr: true),
       ],
     );

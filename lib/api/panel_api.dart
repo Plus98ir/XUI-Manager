@@ -43,6 +43,49 @@ abstract class PanelApi {
           {Object? json, Map<String, Object>? form, Duration? timeout}) =>
       raw('POST', path, json: json, form: form, timeout: timeout);
 
+  /// Routes this panel answered 404 for (true) or answered at all (false).
+  /// 3x-ui adds routes between releases, so a screen built for a newer panel
+  /// asks first instead of failing.
+  final Map<String, bool> _missing = {};
+
+  /// True when the panel has the GET route [path]. Only a 404 counts as
+  /// missing; any other answer (even an error message) means it is there.
+  /// A network error is not remembered and counts as present, so the screen
+  /// shows the real error. Cached for the life of this connection.
+  Future<bool> hasRoute(String path) async {
+    final known = _missing[path];
+    if (known != null) return !known;
+    try {
+      await get(path);
+      _missing[path] = false;
+    } on NotFoundException {
+      _missing[path] = true;
+    } on ApiException {
+      _missing[path] = false;
+    } catch (_) {
+      return true;
+    }
+    return !_missing[path]!;
+  }
+
+  /// The Nodes page data: `{nodes, fleet, master}` from `nodes/overview`
+  /// (3x-ui after v3.12), or on older 3.x panels `{nodes}` from `nodes/list`
+  /// (same node rows, no fleet/master summary).
+  Future<Map<String, dynamic>> nodesOverview() async {
+    const overview = '/panel/api/nodes/overview';
+    if (_missing[overview] != true) {
+      try {
+        final o = await get(overview);
+        _missing[overview] = false;
+        if (o is Map) return Map<String, dynamic>.from(o);
+        return {'nodes': o};
+      } on NotFoundException {
+        _missing[overview] = true;
+      }
+    }
+    return {'nodes': await get('/panel/api/nodes/list')};
+  }
+
   /// Downloads a file the panel streams: (name, bytes).
   Future<(String, Uint8List)> download(String path) => _unsupported();
 

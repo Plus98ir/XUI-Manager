@@ -49,6 +49,8 @@ class _InboundsTabState extends State<InboundsTab> {
   /// Node id -> name (3.x with nodes).
   Map<int, String> _nodes = {};
   List<Rec> _nodeRows = [];
+  // Moving an inbound between servers came after 3x-ui v3.12.
+  bool _canMove = false;
 
   PanelApi get api => widget.api;
 
@@ -89,8 +91,9 @@ class _InboundsTabState extends State<InboundsTab> {
       final list = await api.inbounds();
       if (api.isV3 && !silent) {
         try {
-          _nodeRows = [for (final r in asList(asMap(await api.get('/panel/api/nodes/overview'))['nodes'])) asMap(r)];
+          _nodeRows = [for (final r in asList((await api.nodesOverview())['nodes'])) asMap(r)];
           _nodes = {for (final r in _nodeRows) if (asInt(r['id']) != null) asInt(r['id'])!: '${r['name']}'};
+          if (_nodeRows.isNotEmpty) _canMove = await api.hasRoute('/panel/api/inbounds/move/1/status');
         } catch (_) {
           // Nodes are optional.
         }
@@ -307,7 +310,7 @@ class _InboundsTabState extends State<InboundsTab> {
             Act(Icons.radar_rounded, s.p('Reality target watch', 'پایش مقصد Reality'),
                 () => Navigator.push(context,
                     MaterialPageRoute(builder: (_) => RealityWatchScreen(api: api, only: id)))),
-          if (v3 && _nodes.isNotEmpty)
+          if (v3 && _nodes.isNotEmpty && _canMove)
             Act(Icons.drive_file_move_outline, s.p('Move to another server', 'انتقال به سرور دیگر'),
                 () async {
               await Navigator.push(

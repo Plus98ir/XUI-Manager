@@ -14,6 +14,7 @@ import '../utils/json.dart';
 import '../utils/random.dart';
 import '../widgets/common.dart';
 import '../widgets/form_section.dart';
+import '../widgets/glass.dart';
 import 'json_editor_screen.dart';
 
 /// Add or edit an inbound: basics, protocol, transport, security, sniffing,
@@ -1146,6 +1147,7 @@ class _InboundFormScreenState extends State<InboundFormScreen> {
           }
         }),
       ),
+      ..._realIpFields(s),
       if (on) ...[
         _sw([...so, 'acceptProxyProtocol'], 'Proxy Protocol'),
         _sw([...so, 'tcpFastOpen'], 'TCP Fast Open'),
@@ -1163,10 +1165,119 @@ class _InboundFormScreenState extends State<InboundFormScreen> {
         gap,
         _pair(_tf([...so, 'tcpKeepAliveIdle'], 'Keep-alive idle (s)', number: true),
             _tf([...so, 'tcpKeepAliveInterval'], 'Keep-alive interval (s)', number: true)),
-        gap,
-        _csv([...so, 'trustedXForwardedFor'], s.t('real_client_ip'),
-            helper: 'CF-Connecting-IP, X-Real-IP'),
       ],
+    ];
+  }
+
+  /// CDN / relay presets for the visitor's real IP, like the panel's "Real
+  /// client IP" (off / Cloudflare / PROXY) plus other CDNs' headers.
+  static const _realIpHeaders = {
+    'cloudflare': 'CF-Connecting-IP',
+    'fastly': 'Fastly-Client-IP',
+    'akamai': 'True-Client-IP',
+    'xreal': 'X-Real-IP',
+    'xff': 'X-Forwarded-For',
+  };
+
+  /// Transports whose own settings carry acceptProxyProtocol too.
+  static const _proxyField = {'tcp': 'tcpSettings', 'ws': 'wsSettings', 'httpupgrade': 'httpupgradeSettings'};
+
+  /// xray-core reads trusted headers only on these transports.
+  static const _headerNetworks = {'ws', 'httpupgrade', 'xhttp', 'grpc'};
+
+  bool _realIpCustom = false;
+
+  String get _realIpPreset {
+    const so = ['streamSettings', 'sockopt'];
+    final field = _proxyField[_network];
+    if (_get([...so, 'acceptProxyProtocol']) == true ||
+        (field != null && _get(['streamSettings', field, 'acceptProxyProtocol']) == true)) {
+      return 'proxy';
+    }
+    final list = asList(_get([...so, 'trustedXForwardedFor'])).map((e) => '$e').toList();
+    if (_realIpCustom) return 'custom';
+    if (list.isEmpty) return 'off';
+    for (final e in _realIpHeaders.entries) {
+      if (list.length == 1 && list.first.toLowerCase() == e.value.toLowerCase()) return e.key;
+    }
+    return 'custom';
+  }
+
+  void _applyRealIp(String preset) {
+    const so = ['streamSettings', 'sockopt'];
+    final field = _proxyField[_network];
+    _restructure(() {
+      _realIpCustom = preset == 'custom';
+      if (preset != 'off' && _stream['sockopt'] is! Map) _stream['sockopt'] = InboundDefaults.sockopt();
+      final proxy = preset == 'proxy';
+      if (field != null && _get(['streamSettings', field]) is Map) {
+        _set(['streamSettings', field, 'acceptProxyProtocol'], proxy);
+      }
+      if (_stream['sockopt'] is! Map) return;
+      _set([...so, 'acceptProxyProtocol'], proxy);
+      final header = _realIpHeaders[preset];
+      if (header != null) {
+        _set([...so, 'trustedXForwardedFor'], [header]);
+      } else if (preset != 'custom') {
+        // Off, or PROXY: a lingering header would override the PROXY address.
+        _set([...so, 'trustedXForwardedFor'], <dynamic>[]);
+      }
+    });
+  }
+
+  List<Widget> _realIpFields(S s) {
+    const so = ['streamSettings', 'sockopt'];
+    final preset = _realIpPreset;
+    final labels = {
+      'off': s.p('Off / direct', 'خاموش / مستقیم'),
+      'cloudflare': 'Cloudflare (CF-Connecting-IP)',
+      'fastly': 'Fastly (Fastly-Client-IP)',
+      'akamai': 'Akamai (True-Client-IP)',
+      'xreal': 'X-Real-IP (nginx …)',
+      'xff': 'X-Forwarded-For',
+      'proxy': s.p('L4 relay / Spectrum (PROXY protocol)', 'رله یا Spectrum (PROXY protocol)'),
+      'custom': s.p('Custom header', 'هدر دلخواه'),
+    };
+    final headerOn = _realIpHeaders.containsKey(preset) || preset == 'custom';
+    return [
+      const SizedBox(height: 6),
+      DropdownButtonFormField<String>(
+        key: ValueKey('realip#$_rev'),
+        initialValue: preset,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: s.p('Real client IP', 'IP واقعی کاربر'),
+          helperText: s.p('Behind a CDN or relay: record the visitor’s IP, not the CDN’s.',
+              'پشت CDN یا رله: IP خود کاربر ثبت شود، نه IP سرور CDN'),
+          helperMaxLines: 2,
+        ),
+        items: [
+          for (final e in labels.entries)
+            DropdownMenuItem(
+                value: e.key, child: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ],
+        onChanged: (v) {
+          if (v != null && v != preset) _applyRealIp(v);
+        },
+      ),
+      const SizedBox(height: 12),
+      if (preset == 'custom') ...[
+        _csv([...so, 'trustedXForwardedFor'], s.t('real_client_ip'),
+            helper: s.p('Header names, comma separated', 'اسم هدرها، با کاما جدا')),
+        const SizedBox(height: 12),
+      ],
+      if (headerOn && !_headerNetworks.contains(_network))
+        Note(
+            s.p('This header is only read on WebSocket, HTTPUpgrade, XHTTP and gRPC. On $_network it is ignored.',
+                'این هدر فقط روی WebSocket، HTTPUpgrade، XHTTP و gRPC خوانده می‌شود و روی $_network نادیده گرفته می‌شود.'),
+            color: warnColor,
+            icon: Icons.warning_amber_rounded),
+      if (preset == 'proxy' && _network == 'kcp')
+        Note(
+            s.p('PROXY protocol doesn’t work on mKCP. Use TCP, WebSocket, HTTPUpgrade, gRPC or XHTTP.',
+                'PROXY protocol روی mKCP کار نمی‌کند. TCP، WebSocket، HTTPUpgrade، gRPC یا XHTTP را انتخاب کنید.'),
+            color: warnColor,
+            icon: Icons.warning_amber_rounded),
     ];
   }
 

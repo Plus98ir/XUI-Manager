@@ -14,6 +14,10 @@ class FakeApi extends PanelApi {
   int _tick = 0;
   final saved = <Map<String, dynamic>>[];
 
+  /// Routes this fake panel answers 404 for, to act like an older 3x-ui
+  /// release (e.g. v3.12 has no `nodes/overview` and no inbound move).
+  final missing = <String>{};
+
   @override
   UserFormKind get userFormKind => UserFormKind.xuiV3;
   @override
@@ -298,45 +302,7 @@ class FakeApi extends PanelApi {
 
   static final _now = DateTime(2026, 12, 16, 12).millisecondsSinceEpoch;
 
-  @override
-  Future<dynamic> raw(String method, String path,
-      {Object? json,
-      Map<String, Object>? form,
-      Map<String, String>? query,
-      Upload? upload,
-      Duration? timeout}) async {
-    calls.add('$method $path');
-    if (method != 'GET' && !path.endsWith('/list') && !path.endsWith('overview')) return null;
-    switch (path) {
-      case '/panel/api/hosts/list':
-        return [
-          {
-            'groupId': 1,
-            'remark': 'CDN Germany',
-            'hosts': ['cdn.example.com', 'cdn2.example.com'],
-            'port': 443,
-            'security': 'tls',
-            'snis': ['cdn.example.com'],
-            'inboundIds': [21, 22],
-            'tags': ['de'],
-          },
-          {
-            'groupId': 2,
-            'remark': 'Direct IP',
-            'hosts': ['203.0.113.7'],
-            'port': 0,
-            'security': 'same',
-            'inboundIds': [21],
-            'isHidden': true,
-          },
-        ];
-      case '/panel/api/clients/groups':
-        return [
-          {'name': 'family', 'clientCount': 4, 'trafficUsed': 52 * 1073741824, 'hostGroupIds': [1]},
-          {'name': 'vip', 'clientCount': 0, 'up': 0, 'down': 0},
-        ];
-      case '/panel/api/nodes/overview':
-        return {
+  Map<String, dynamic> _overview() => {
           'fleet': {'clientCount': 120, 'onlineCount': 34},
           'master': {'counts': {}},
           'nodes': [
@@ -371,11 +337,50 @@ class FakeApi extends PanelApi {
             },
           ],
         };
-      case '/panel/api/nodes/list':
+
+  @override
+  Future<dynamic> raw(String method, String path,
+      {Object? json,
+      Map<String, Object>? form,
+      Map<String, String>? query,
+      Upload? upload,
+      Duration? timeout}) async {
+    calls.add('$method $path');
+    if (missing.contains(path)) throw NotFoundException(path);
+    if (method != 'GET' && !path.endsWith('/list') && !path.endsWith('overview')) return null;
+    switch (path) {
+      case '/panel/api/hosts/list':
         return [
-          {'id': 1, 'guid': 'g1', 'name': 'Frankfurt'},
-          {'id': 2, 'guid': 'g2', 'name': 'Istanbul'},
+          {
+            'groupId': 1,
+            'remark': 'CDN Germany',
+            'hosts': ['cdn.example.com', 'cdn2.example.com'],
+            'port': 443,
+            'security': 'tls',
+            'snis': ['cdn.example.com'],
+            'inboundIds': [21, 22],
+            'tags': ['de'],
+          },
+          {
+            'groupId': 2,
+            'remark': 'Direct IP',
+            'hosts': ['203.0.113.7'],
+            'port': 0,
+            'security': 'same',
+            'inboundIds': [21],
+            'isHidden': true,
+          },
         ];
+      case '/panel/api/clients/groups':
+        return [
+          {'name': 'family', 'clientCount': 4, 'trafficUsed': 52 * 1073741824, 'hostGroupIds': [1]},
+          {'name': 'vip', 'clientCount': 0, 'up': 0, 'down': 0},
+        ];
+      case '/panel/api/nodes/overview':
+        return _overview();
+      case '/panel/api/nodes/list':
+        // Same rows as the overview (v3.12 has only this route).
+        return _overview()['nodes'];
       case '/panel/api/setting/apiTokens':
         return [
           {'id': 1, 'name': 'telegram-bot', 'scope': 'admin', 'enabled': true, 'createdAt': 1790000000, 'expiresAt': 0},

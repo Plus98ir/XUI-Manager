@@ -295,6 +295,41 @@ void main() {
       testWidgets('groups', (t) => shot(t, '38_groups', GroupsScreen(api: api)));
       testWidgets('hosts', (t) => shot(t, '39_hosts', HostsScreen(api: api)));
       testWidgets('nodes', (t) => shot(t, '40_nodes', NodesScreen(api: api)));
+      testWidgets('nodes v3.12', (t) => shot(t, '47_nodes_v312',
+          NodesScreen(api: FakeApi(api.config)..missing.add('/panel/api/nodes/overview'))));
+      testWidgets('inbound real ip list', (t) => shot(t, '48_inbound_real_ip', InboundFormScreen(api: api, inboundId: 21),
+          before: () async {
+            await open(t, 'section_stream');
+            await t.tap(find.text('Sockopt').hitTestable());
+            for (var i = 0; i < 4; i++) {
+              await t.pump(const Duration(milliseconds: 150));
+            }
+            await t.drag(find.byType(Scrollable).first, const Offset(0, -500));
+            await t.pump(const Duration(milliseconds: 300));
+            await t.tap(find.byWidgetPredicate((w) => '${w.key}'.contains('realip#')).hitTestable().first, warnIfMissed: false);
+            for (var i = 0; i < 4; i++) {
+              await t.pump(const Duration(milliseconds: 150));
+            }
+          }));
+      testWidgets('inbound real ip fastly', (t) => shot(t, '49_inbound_real_ip_fastly',
+              InboundFormScreen(api: api, inboundId: 21), before: () async {
+            await open(t, 'section_stream');
+            await t.tap(find.text('Sockopt').hitTestable());
+            for (var i = 0; i < 4; i++) {
+              await t.pump(const Duration(milliseconds: 150));
+            }
+            await t.drag(find.byType(Scrollable).first, const Offset(0, -500));
+            await t.pump(const Duration(milliseconds: 300));
+            await t.tap(find.byWidgetPredicate((w) => '${w.key}'.contains('realip#')).hitTestable().first,
+                warnIfMissed: false);
+            for (var i = 0; i < 4; i++) {
+              await t.pump(const Duration(milliseconds: 150));
+            }
+            await t.tap(find.text('Fastly (Fastly-Client-IP)').last, warnIfMissed: false);
+            for (var i = 0; i < 6; i++) {
+              await t.pump(const Duration(milliseconds: 150));
+            }
+          }));
       testWidgets('reality watch', (t) => shot(t, '41_reality_watch', RealityWatchScreen(api: api)));
       testWidgets('reality scan', (t) => shot(t, '42_reality_scan', RealityScanScreen(api: api)));
       testWidgets('xray', (t) => shot(t, '43_xray', tab(XrayTab(api: api))));

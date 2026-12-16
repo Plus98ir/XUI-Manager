@@ -74,7 +74,7 @@ Since 1.2, everything you can do in a 3X-UI 3.x panel is in the app too, in a ne
 1. Open [Releases](https://github.com/Plus98ir/XUI-Manager/releases/latest) and download an APK:
    - `xui-manager-arm64-v8a-release.apk`: most phones from the last few years.
    - `xui-manager-universal.apk`: works everywhere (bigger file).
-   - `xui-manager-v1.2.0-build3.apk`: the same universal file, with the version in its name.
+   - `xui-manager-v1.2.1-build4.apk`: the same universal file, with the version in its name.
 2. Open the file on your phone and allow installing from this source.
 3. **Why does Google offer to scan the app?** This app isn't installed from Google Play, so Google doesn't know it yet and offers to check it before install. This happens with every app published outside Play. It's your choice: if you tap **Scan app**, Google checks the file itself and shows you the result. The app's code is open in this repository for anyone to read, and GitHub Actions builds it from here.
 
