@@ -5,6 +5,9 @@
 - minSdk >= 23 (flutter_secure_storage)
 - release signing from env (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS,
   KEY_PASSWORD) when provided; otherwise the template's debug signing stays.
+- in-app updates: MainActivity `xui_manager/update` channel (version, ABIs,
+  cache dir, install), a FileProvider for the downloaded APK and the
+  REQUEST_INSTALL_PACKAGES permission (see lib/utils/updates.dart).
 """
 import base64
 import os
@@ -14,6 +17,65 @@ import sys
 
 APP_LABEL = "XUI Manager"
 app = pathlib.Path("android/app")
+
+PROVIDER = """    <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths"/>
+        </provider>"""
+
+UPDATE_PATHS = """<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="updates" path="updates/"/>
+</paths>
+"""
+
+MAIN_ACTIVITY = """
+import android.content.Intent
+import android.os.Build
+import androidx.core.content.FileProvider
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "xui_manager/update")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "version" -> result.success(
+                            packageManager.getPackageInfo(packageName, 0).versionName)
+                        "abis" -> result.success(Build.SUPPORTED_ABIS.toList())
+                        "cacheDir" -> result.success(cacheDir.absolutePath)
+                        "install" -> {
+                            val file = File(call.argument<String>("path")!!)
+                            val uri = FileProvider.getUriForFile(this, "$packageName.updates", file)
+                            startActivity(
+                                Intent(Intent.ACTION_VIEW)
+                                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                                    .addFlags(
+                                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                            Intent.FLAG_ACTIVITY_NEW_TASK
+                                    )
+                            )
+                            result.success(true)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) {
+                    result.error("update", e.message, null)
+                }
+            }
+    }
+}
+"""
 
 manifest = app / "src/main/AndroidManifest.xml"
 m = manifest.read_text(encoding="utf-8")
@@ -26,8 +88,28 @@ if "android.permission.INTERNET" not in m:
 if "usesCleartextTraffic" not in m:
     m = m.replace("<application", '<application\n        android:usesCleartextTraffic="true"', 1)
 m = re.sub(r'android:label="[^"]*"', f'android:label="{APP_LABEL}"', m, count=1)
+if "REQUEST_INSTALL_PACKAGES" not in m:
+    m = m.replace(
+        "<application",
+        '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <application',
+        1,
+    )
+if "androidx.core.content.FileProvider" not in m:
+    m = m.replace("</application>", PROVIDER + "\n    </application>", 1)
 manifest.write_text(m, encoding="utf-8")
 print("Patched AndroidManifest.xml")
+
+xml_dir = app / "src/main/res/xml"
+xml_dir.mkdir(parents=True, exist_ok=True)
+(xml_dir / "update_paths.xml").write_text(UPDATE_PATHS, encoding="utf-8")
+
+activities = list((app / "src/main").rglob("MainActivity.kt"))
+if not activities:
+    sys.exit("MainActivity.kt not found")
+activity = activities[0]
+package = re.search(r"^package\s+([\w.]+)", activity.read_text(encoding="utf-8"), re.M).group(1)
+activity.write_text(f"package {package}\n" + MAIN_ACTIVITY, encoding="utf-8")
+print(f"Wrote {activity}")
 
 keystore = os.environ.get("KEYSTORE_BASE64", "").strip()
 if keystore:
@@ -52,6 +134,8 @@ if kts.exists():
     buildTypes {"""
         g = re.sub(r"buildTypes\s*\{", block, g, count=1)
         g = g.replace('signingConfigs.getByName("debug")', 'signingConfigs.getByName("release")')
+    if "androidx.core:core" not in g:  # FileProvider for in-app updates
+        g += '\ndependencies {\n    implementation("androidx.core:core:1.13.1")\n}\n'
     kts.write_text(g, encoding="utf-8")
     print("Patched build.gradle.kts" + (" (release signing)" if keystore else ""))
 elif groovy.exists():
@@ -71,6 +155,8 @@ elif groovy.exists():
     buildTypes {"""
         g = re.sub(r"buildTypes\s*\{", block, g, count=1)
         g = g.replace("signingConfigs.debug", "signingConfigs.release")
+    if "androidx.core:core" not in g:  # FileProvider for in-app updates
+        g += "\ndependencies {\n    implementation 'androidx.core:core:1.13.1'\n}\n"
     groovy.write_text(g, encoding="utf-8")
     print("Patched build.gradle" + (" (release signing)" if keystore else ""))
 else:

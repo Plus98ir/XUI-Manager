@@ -6,8 +6,10 @@ import '../models/models.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
+import '../widgets/glass.dart';
 import '../widgets/soft.dart';
 import 'user_form_screen.dart';
+import 'user_tools.dart';
 
 class UserDetailScreen extends StatefulWidget {
   const UserDetailScreen({super.key, required this.api, required this.user});
@@ -122,9 +124,9 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
           IconButton(
               tooltip: s.t('edit'), icon: const Icon(Icons.edit_outlined), onPressed: _busy ? null : _edit),
           IconButton(
-              tooltip: s.t('delete'),
-              icon: const Icon(Icons.delete_outline),
-              onPressed: _busy ? null : _delete),
+              tooltip: s.p('More', 'بیشتر'),
+              icon: const Icon(Icons.more_horiz_rounded),
+              onPressed: _busy ? null : _menu),
         ],
         bottom: _busy
             ? const PreferredSize(
@@ -205,6 +207,8 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 16),
+            ..._tools(s, u),
             if (u.subUrl != null) ...[
               SectionTitle(s.t('subscription')),
               SoftBox(radius: 22, padding: EdgeInsets.zero, child: QrBox(data: u.subUrl!)),
@@ -232,6 +236,69 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
         ),
       ),
     );
+  }
+
+  /// The panel's extra pages about one user.
+  List<Widget> _tools(S s, PanelUser u) {
+    final api = widget.api;
+    if (api.isMarzban) return const [];
+    void go(Widget page) =>
+        Navigator.push(context, MaterialPageRoute(builder: (_) => page)).then((_) => _reload());
+    final protos = (u.protocol ?? '').split(', ');
+    return [
+      if (api.isV3)
+        MenuRow(
+          icon: Icons.query_stats_rounded,
+          title: s.p('Usage history', 'تاریخچهٔ مصرف'),
+          subtitle: s.p('Past periods, nodes and changes', 'دوره‌های قبل، نودها و تغییرها'),
+          onTap: () => go(UsageHistoryScreen(api: api, email: u.name)),
+        ),
+      MenuRow(
+        icon: Icons.location_on_outlined,
+        title: s.p('IP log', 'لاگ IP'),
+        onTap: () => go(UserIpsScreen(api: api, email: u.name)),
+      ),
+      if (api.isV3) ...[
+        MenuRow(
+          icon: Icons.devices_other_rounded,
+          title: s.p('Devices (HWID)', 'دستگاه‌ها (HWID)'),
+          onTap: () => go(UserDevicesScreen(api: api, email: u.name)),
+        ),
+        if (protos.any((p) => p == 'wireguard' || p == 'amneziawg'))
+          MenuRow(
+            icon: Icons.vpn_lock_outlined,
+            title: s.p('WireGuard devices', 'دستگاه‌های WireGuard'),
+            onTap: () => go(WireguardDevicesScreen(api: api, email: u.name)),
+          ),
+        MenuRow(
+          icon: Icons.add_link_rounded,
+          title: s.p('External links', 'لینک‌های بیرونی'),
+          subtitle: s.p('Configs of other servers in this subscription',
+              'کانفیگ سرورهای دیگر در همین اشتراک'),
+          onTap: () => go(ExternalLinksScreen(api: api, email: u.name)),
+        ),
+      ],
+    ];
+  }
+
+  void _menu() {
+    final s = S.of(context);
+    final api = widget.api;
+    showActions(context, _u.name, [
+      if (!api.isMarzban)
+        Act(Icons.copy_all_rounded, s.p('Copy as a new user', 'ساخت کاربر مشابه'), () async {
+          final ok = await Navigator.push<bool>(context,
+              MaterialPageRoute(builder: (_) => UserFormScreen(api: api, template: _u)));
+          if (ok == true && mounted) Navigator.pop(context);
+        }),
+      if (api.isV3) ...[
+        Act(Icons.swap_vert_rounded, s.p('Set traffic counters', 'تنظیم شمارندهٔ مصرف'),
+            () => editTraffic(context, api, _u, _reload)),
+        Act(Icons.enhanced_encryption_outlined, s.p('Copy encrypted Happ link', 'کپی لینک رمزشدهٔ Happ'),
+            () => copyHappLink(context, api, _u)),
+      ],
+      Act(Icons.delete_outline_rounded, s.t('delete'), _delete, danger: true),
+    ]);
   }
 
   static String _linkTitle(String link) {

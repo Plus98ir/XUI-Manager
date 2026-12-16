@@ -4,6 +4,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../l10n.dart';
 import '../theme.dart';
+import 'glass.dart';
 
 void showSnack(BuildContext context, String message, {bool error = false}) {
   final messenger = ScaffoldMessenger.of(context);
@@ -23,7 +24,7 @@ Future<void> copyText(BuildContext context, String text) async {
 Future<bool> confirmDialog(BuildContext context,
     {required String title, String? message, required String action, bool danger = false}) async {
   final s = S.of(context);
-  final ok = await showDialog<bool>(
+  final ok = await showGlassDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(title),

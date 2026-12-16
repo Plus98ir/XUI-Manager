@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:xui_manager/models/models.dart';
 import 'package:xui_manager/utils/inbound_defaults.dart';
 import 'package:xui_manager/utils/speed_tracker.dart';
+import 'package:xui_manager/utils/updates.dart';
 
 PanelUser _u(int up, int down) =>
     PanelUser(key: 'a', name: 'a', enabled: true, status: UserStatus.active, up: up, down: down);
@@ -63,5 +64,38 @@ void main() {
     expect(InboundDefaults.streamFor('vless', hy)['network'], 'tcp');
     expect(InboundDefaults.protocolsFor(v3: false), contains('dokodemo-door'));
     expect(InboundDefaults.sniffingAllowed('tuic'), isFalse);
+  });
+
+  test('inbound defaults: 2.7+ protocol names and fallback rules', () {
+    final renamed = InboundDefaults.protocolsFor(v3: false, renamed: true);
+    expect(renamed, containsAll(['tunnel', 'mixed']));
+    expect(renamed, isNot(contains('socks')));
+    // 2.7-2.8 tunnel keeps the dokodemo-door fields; 3.x uses rewrite*.
+    expect(InboundDefaults.settingsFor('tunnel', v3: false).containsKey('address'), isTrue);
+    expect(InboundDefaults.settingsFor('tunnel').containsKey('allowedNetwork'), isTrue);
+    expect(InboundDefaults.streamFor('tunnel', {}, v3: false)['network'], 'tcp');
+    expect(InboundDefaults.fallbacksAllowed('vless', 'tcp', 'reality'), isTrue);
+    expect(InboundDefaults.fallbacksAllowed('trojan', 'tcp', 'none'), isFalse);
+    expect(InboundDefaults.fallbacksAllowed('vless', 'ws', 'tls'), isFalse);
+  });
+
+  test('updates: version compare and APK pick', () {
+    expect(isNewerVersion('v1.2.0', '1.1.9'), isTrue);
+    expect(isNewerVersion('1.1.0', '1.1.0+2'), isFalse);
+    expect(isNewerVersion('3.10.0', '3.9.9'), isTrue);
+    expect(isNewerVersion('v2.8.5', 'v3.0.0'), isFalse);
+    final r = Release.fromJson({
+      'tag_name': 'v1.2.0',
+      'body': 'notes',
+      'assets': [
+        {'name': 'xui-manager-universal.apk', 'browser_download_url': 'u'},
+        {'name': 'xui-manager-arm64-v8a-release.apk', 'browser_download_url': 'a64'},
+        {'name': 'xui-manager-armeabi-v7a-release.apk', 'browser_download_url': 'a32'},
+      ],
+    });
+    expect(r.version, '1.2.0');
+    expect(r.apkFor(['arm64-v8a', 'armeabi-v7a']), 'a64');
+    expect(r.apkFor(['armeabi-v7a']), 'a32');
+    expect(r.apkFor(['x86']), 'u');
   });
 }

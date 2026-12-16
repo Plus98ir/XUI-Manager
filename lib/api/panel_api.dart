@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../models/models.dart';
 import 'http.dart';
 import 'marzban_api.dart';
@@ -20,6 +22,32 @@ abstract class PanelApi {
       (config.type == PanelType.marzban ? MarzbanApi(config) : XuiApi(config));
 
   bool get isMarzban => config.type == PanelType.marzban;
+
+  /// 3X-UI 3.x: the full panel API is there. Valid after [prepare].
+  bool get isV3 => false;
+
+  /// Calls any panel route (path after the panel's base URL) and returns the
+  /// `obj` of its answer. Used by the screens that mirror one panel page.
+  Future<dynamic> raw(String method, String path,
+          {Object? json,
+          Map<String, Object>? form,
+          Map<String, String>? query,
+          Upload? upload,
+          Duration? timeout}) =>
+      _unsupported();
+
+  Future<dynamic> get(String path, {Map<String, String>? query, Duration? timeout}) =>
+      raw('GET', path, query: query, timeout: timeout);
+
+  Future<dynamic> post(String path,
+          {Object? json, Map<String, Object>? form, Duration? timeout}) =>
+      raw('POST', path, json: json, form: form, timeout: timeout);
+
+  /// Downloads a file the panel streams: (name, bytes).
+  Future<(String, Uint8List)> download(String path) => _unsupported();
+
+  /// Signs in with a two-factor [code] after a [TwoFactorRequired].
+  Future<void> loginWithCode(String code) => _unsupported();
 
   /// True when one user can be attached to several inbounds at once
   /// (3X-UI 3.x client catalog). Valid after [prepare].
@@ -49,6 +77,10 @@ abstract class PanelApi {
   /// Attaches existing users to an inbound; returns how many were added.
   Future<int> attachClients(int inboundId, List<String> emails) => _unsupported();
 
+  /// The user as the panel has it now, for the edit form.
+  Future<PanelUser> refreshUser(PanelUser user) async =>
+      (await users()).where((u) => u.key == user.key).firstOrNull ?? user;
+
   /// Detects panel capabilities before showing forms.
   Future<void> prepare() async {}
 
@@ -65,10 +97,28 @@ abstract class PanelApi {
   Future<void> deleteUser(PanelUser user);
   Future<void> resetTraffic(PanelUser user);
   Future<void> restartCore();
+  Future<void> stopCore() => _unsupported();
 
   // Inbound management (x-ui only).
   Future<Map<String, dynamic>> rawInbound(int id) => _unsupported();
-  Future<void> saveInbound(Map<String, dynamic> inbound, {int? id}) => _unsupported();
+
+  /// Adds (no [id]) or updates an inbound; returns its id when the panel
+  /// reports it.
+  Future<int?> saveInbound(Map<String, dynamic> inbound, {int? id}) => _unsupported();
+
+  /// 3X-UI 2.7+ names: `tunnel` / `mixed` instead of `dokodemo-door` /
+  /// `socks`. Valid after [prepare].
+  bool get renamedProtocols => false;
+
+  /// Fallbacks live in their own table (3X-UI 3.x) instead of
+  /// `settings.fallbacks`. Valid after [prepare].
+  bool get fallbacksApi => false;
+
+  /// Fallback rows of a VLESS/Trojan inbound (3X-UI 3.x).
+  Future<List<Map<String, dynamic>>> inboundFallbacks(int id) => _unsupported();
+
+  /// Replaces the fallback rows of an inbound (3X-UI 3.x).
+  Future<void> saveInboundFallbacks(int id, List<Map<String, dynamic>> rows) => _unsupported();
   Future<void> deleteInbound(int id) => _unsupported();
   Future<void> setInboundEnabled(int id, bool enabled) => _unsupported();
   Future<void> resetInboundTraffic(int id) => _unsupported();
@@ -76,11 +126,31 @@ abstract class PanelApi {
   /// New X25519 key pair for Reality: (privateKey, publicKey).
   Future<(String, String)> newRealityKeys() => _unsupported();
 
+  /// VLESS encryption options from `xray vlessenc`: maps with id, label,
+  /// decryption, encryption (3X-UI 3.x).
+  Future<List<Map<String, String>>> newVlessEnc() => _unsupported();
+
+  /// ML-DSA-65 pair for Reality: (seed, verify).
+  Future<(String, String)> newMldsa65() => _unsupported();
+
+  /// Every protocol the panel's add-inbound picker offers. Valid after
+  /// [prepare].
+  bool get v3Protocols => false;
+
   // Panel settings (x-ui only).
   Future<Map<String, dynamic>> panelSettings() => _unsupported();
   Future<void> savePanelSettings(Map<String, dynamic> settings) => _unsupported();
   Future<void> restartPanel() => _unsupported();
   Future<String> xrayConfig() => _unsupported();
+
+  /// Outbound tags that live outside the Xray template (3.x outbound
+  /// subscriptions, client reverse tags). Valid after [xrayConfig].
+  List<String> get extraOutboundTags => const [];
+
+  /// What the panel sends next to the Xray template (outboundTestUrl,
+  /// inboundTags, geodataSources, subscriptionOutbounds, openvpnEnabled …).
+  /// Valid after [xrayConfig]; `outboundTestUrl` is sent back on save.
+  final Map<String, dynamic> xrayExtras = {};
   Future<void> saveXrayConfig(String json) => _unsupported();
 
   void dispose();

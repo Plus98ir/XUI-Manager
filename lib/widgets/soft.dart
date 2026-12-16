@@ -277,11 +277,13 @@ class MiniBar extends StatelessWidget {
 
 /// Round frosted icon button for page headers.
 class GlassIconButton extends StatelessWidget {
-  const GlassIconButton({super.key, required this.icon, required this.onPressed, this.tooltip});
+  const GlassIconButton(
+      {super.key, required this.icon, required this.onPressed, this.tooltip, this.color});
 
   final IconData icon;
   final VoidCallback onPressed;
   final String? tooltip;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -289,14 +291,15 @@ class GlassIconButton extends StatelessWidget {
     return Tooltip(
       message: tooltip ?? '',
       child: Material(
-        color: g.tile,
-        shape: CircleBorder(side: BorderSide(color: g.tileBorder)),
+        color: color?.withValues(alpha: 0.14) ?? g.tile,
+        shape: CircleBorder(
+            side: BorderSide(color: color?.withValues(alpha: 0.4) ?? g.tileBorder)),
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onPressed,
           child: SizedBox.square(
-            dimension: 42,
-            child: Icon(icon, size: 20, color: Theme.of(context).colorScheme.onSurface),
+            dimension: 46,
+            child: Icon(icon, size: 20, color: color ?? Theme.of(context).colorScheme.onSurface),
           ),
         ),
       ),

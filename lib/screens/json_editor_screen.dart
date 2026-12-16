@@ -23,6 +23,17 @@ class JsonEditorScreen extends StatefulWidget {
 
   static String pretty(Object? value) => const JsonEncoder.withIndent('  ').convert(value);
 
+  static String compact(Object? value) => jsonEncode(value);
+
+  /// [text] indented, or as it is when it isn't JSON.
+  static String tryPretty(String text) {
+    try {
+      return pretty(jsonDecode(text));
+    } on FormatException {
+      return text;
+    }
+  }
+
   @override
   State<JsonEditorScreen> createState() => _JsonEditorScreenState();
 }

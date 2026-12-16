@@ -1,7 +1,7 @@
 name: xui_manager
 description: Manage 3X-UI, Alireza X-UI and Marzban panels from your phone.
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -16,6 +16,8 @@ dependencies:
   flutter_secure_storage: '>=9.2.2 <11.0.0'
   qr_flutter: ^4.1.0
   webview_flutter: ^4.14.1
+  crypto: ^3.0.6
+  file_picker: ^10.3.10
 
 dev_dependencies:
   flutter_test:

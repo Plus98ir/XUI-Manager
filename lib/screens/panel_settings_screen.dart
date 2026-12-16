@@ -6,7 +6,9 @@ import '../models/models.dart';
 import '../l10n.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../utils/json.dart';
 import '../widgets/form_section.dart';
+import '../widgets/glass.dart';
 import '../widgets/soft.dart';
 import 'json_editor_screen.dart';
 import 'xray_common.dart';
@@ -32,11 +34,13 @@ class _Group {
 // Match order: first match wins.
 final _groups = <_Group>[
   _Group('grp_happ', Icons.phone_iphone, (k) => k.startsWith('subHapp') || k == 'happLinkEnable'),
+  _Group('grp_incy', Icons.phone_android_rounded, (k) => k.startsWith('subIncy')),
   _Group('grp_sub_json', Icons.data_object, (k) => k.startsWith('subJson')),
   _Group('grp_sub_clash', Icons.alt_route, (k) => k.startsWith('subClash')),
   _Group('grp_sub', Icons.link, (k) => k.startsWith('sub')),
   _Group('grp_telegram', Icons.telegram, (k) => k.startsWith('tg')),
   _Group('grp_discord', Icons.forum_outlined, (k) => k.startsWith('discord')),
+  _Group('grp_wechat', Icons.chat_outlined, (k) => k.startsWith('wechat')),
   _Group('grp_email', Icons.mail_outline, (k) => k.startsWith('smtp')),
   _Group('grp_ldap', Icons.account_tree_outlined, (k) => k.startsWith('ldap')),
   _Group('grp_security', Icons.security, (k) => k.startsWith('twoFactor')),
@@ -52,7 +56,57 @@ List<_Group> get _displayOrder => [
     ];
 
 // Secrets come back blank; leaving them blank keeps the stored value.
-const _secrets = {'tgBotToken', 'smtpPassword', 'discordBotToken', 'ldapPassword', 'twoFactorToken'};
+const _secrets = {
+  'tgBotToken',
+  'smtpPassword',
+  'discordBotToken',
+  'ldapPassword',
+  'twoFactorToken',
+  'wechatToken',
+  'wechatWebhookURL',
+};
+
+// Stored secrets that the panel can be told to clear (blank alone keeps them).
+const _clearable = {
+  'tgBotToken',
+  'smtpPassword',
+  'discordBotToken',
+  'ldapPassword',
+  'wechatToken',
+  'wechatWebhookURL',
+};
+
+const _langs = [
+  'en-US', 'fa-IR', 'ar-EG', 'zh-CN', 'zh-TW', 'ja-JP', 'ru-RU', 'vi-VN', //
+  'es-ES', 'id-ID', 'uk-UA', 'tr-TR', 'pt-BR', 'sk-SK',
+];
+
+/// Settings that take one of a few values: key -> values ('' = default).
+const _choices = <String, List<String>>{
+  'subHappSubInfoColor': ['', 'blue', 'green', 'red'],
+  'subHappTunMode': ['', 'system', 'gvisor'],
+  'subHappTunType': ['', 'singbox', 'tun2proxy', 'default', 'xray'],
+  'subHappPingType': ['', 'proxy', 'proxy-head', 'tcp', 'icmp'],
+  'subHappLocalProxyAuth': ['', 'auto', 'disable'],
+  'subHappAutoConnectType': ['', 'lowestdelay', 'lastused', 'random'],
+  'subHappPerAppMode': ['', 'off', 'on', 'bypass'],
+  'subIncySortOrder': ['', 'none', 'ping', 'name'],
+  'subIncyPerAppMode': ['', 'proxy', 'bypass'],
+  'subIncyFragmentPackets': ['', 'tlshello', '1-3', '1', 'all'],
+  'subIncyNoisesType': ['', 'rand', 'str', 'hex'],
+  'networkTrafficMode': ['legacy', 'auto', 'manual'],
+  'smtpEncryptionType': ['none', 'starttls', 'tls'],
+  'wechatMode': ['wecom', 'webhook'],
+  'subHostSortMode': ['inbound-first', 'hosts-first'],
+  'inboundListOrder': ['id', 'remark', 'port', 'protocol', 'subSortIndex'],
+  'datepicker': ['gregorian', 'jalalian'],
+  'tgLang': _langs,
+  'wechatLang': _langs,
+};
+
+/// Incy on/off settings are text: '' (app default), '1' or '0'.
+bool _incySwitch(String k, Object? v) =>
+    v is String && k.startsWith('subIncy') && RegExp(r'(Enable|Enabled|Detect|HideCheck)$').hasMatch(k);
 // Changing these needs the current 2FA code, so they are shown read-only.
 const _readOnly = {'twoFactorEnable', 'twoFactorToken'};
 
@@ -75,6 +129,7 @@ class _PanelSettingsScreenState extends State<PanelSettingsScreen> {
   bool _dirty = false;
   String _q = '';
   int _rev = 0;
+  final Set<String> _clears = {};
 
   @override
   void initState() {
@@ -109,9 +164,14 @@ class _PanelSettingsScreenState extends State<PanelSettingsScreen> {
     try {
       final body = Map<String, dynamic>.from(_settings!)
         ..removeWhere((k, _) => k.startsWith('has'));
+      for (final k in _clears) {
+        body[k] = '';
+        body['clear${k[0].toUpperCase()}${k.substring(1)}'] = true;
+      }
       await widget.api.savePanelSettings(body);
       if (!mounted) return;
       showSnack(context, s.t('settings_saved'));
+      _clears.clear();
       await _load();
     } catch (e) {
       if (mounted) showSnack(context, '$e', error: true);
@@ -173,6 +233,33 @@ class _PanelSettingsScreenState extends State<PanelSettingsScreen> {
         ),
       );
     }
+    final choices = _choices[key] ?? (_incySwitch(key, value) ? const ['', '1', '0'] : null);
+    if (choices != null) {
+      final opts = [...choices, if (!choices.contains('${value ?? ''}')) '${value ?? ''}'];
+      String name(String o) => switch (o) {
+            '' => s.p('Default', 'پیش‌فرض'),
+            '1' when _incySwitch(key, value) => s.p('On', 'روشن'),
+            '0' when _incySwitch(key, value) => s.p('Off', 'خاموش'),
+            'jalalian' => s.p('Solar (Jalali)', 'شمسی'),
+            'gregorian' => s.p('Gregorian', 'میلادی'),
+            _ => o,
+          };
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: DropdownButtonFormField<String>(
+          key: ValueKey('$key#$_rev'),
+          initialValue: '${value ?? ''}',
+          isExpanded: true,
+          decoration: InputDecoration(isDense: true, labelText: label, helperText: key),
+          items: [
+            for (final o in opts)
+              DropdownMenuItem(
+                  value: o, child: Text(name(o), maxLines: 1, overflow: TextOverflow.ellipsis)),
+          ],
+          onChanged: (v) => _set(key, v ?? ''),
+        ),
+      );
+    }
     final isInt = value is int;
     final secret = _secrets.contains(key);
     final hasSecret = _settings!['has${key[0].toUpperCase()}${key.substring(1)}'] == true;
@@ -210,13 +297,79 @@ class _PanelSettingsScreenState extends State<PanelSettingsScreen> {
             minLines: 1,
             decoration: InputDecoration(
               isDense: true,
-              hintText: secret && hasSecret ? s.t('secret_keep') : s.t('field_empty'),
+              hintText: _clears.contains(key)
+                  ? s.p('Will be removed on save', 'با ذخیره پاک می‌شود')
+                  : secret && hasSecret
+                      ? s.t('secret_keep')
+                      : s.t('field_empty'),
+              suffixIcon: secret && hasSecret && _clearable.contains(key)
+                  ? IconButton(
+                      tooltip: s.p('Remove the stored value', 'پاک کردن مقدار ذخیره‌شده'),
+                      icon: Icon(_clears.contains(key)
+                          ? Icons.undo_rounded
+                          : Icons.delete_outline_rounded),
+                      onPressed: () => setState(() {
+                        if (!_clears.remove(key)) _clears.add(key);
+                        _dirty = true;
+                      }),
+                    )
+                  : null,
             ),
-            onChanged: (v) => _set(key, isInt ? (int.tryParse(v) ?? 0) : v),
+            onChanged: (v) {
+              _clears.remove(key);
+              _set(key, isInt ? (int.tryParse(v) ?? 0) : v);
+            },
           ),
         ],
       ),
     );
+  }
+
+  /// Test buttons of a group; they use the saved settings.
+  List<Widget> _tests(S s, String group) {
+    if (!widget.api.isV3) return const [];
+    final tests = switch (group) {
+      'grp_telegram' => [
+          ('testTgBot', s.p('Send a test message', 'ارسال پیام آزمایشی')),
+          ('tgBotCapabilities', s.p('Check the bot', 'بررسی ربات')),
+        ],
+      'grp_email' => [('testSmtp', s.p('Test the mail server', 'تست سرور ایمیل'))],
+      'grp_discord' => [('testDiscord', s.p('Send a test message', 'ارسال پیام آزمایشی'))],
+      'grp_wechat' => [('testWechat', s.p('Send a test message', 'ارسال پیام آزمایشی'))],
+      _ => const <(String, String)>[],
+    };
+    return [
+      for (final (path, label) in tests)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.science_outlined, size: 18),
+            label: Text(label),
+            onPressed: () => _test(path),
+          ),
+        ),
+    ];
+  }
+
+  Future<void> _test(String path) async {
+    final s = S.of(context);
+    if (_dirty) {
+      showSnack(context, s.p('Save first: the test uses the saved settings.',
+          'اول ذخیره کنید: تست از تنظیمات ذخیره‌شده استفاده می‌کند.'));
+      return;
+    }
+    Object? res;
+    if (!await runBusy(context, () async => res = await widget.api.post('/panel/api/setting/$path'),
+            done: s.p('Test passed.', 'تست موفق بود.')) ||
+        !mounted) {
+      return;
+    }
+    final m = asMap(res);
+    if (path == 'tgBotCapabilities' && m.isNotEmpty) {
+      await showActions(context, s.p('Bot', 'ربات'), [
+        for (final e in m.entries) Act(Icons.info_outline_rounded, '${e.key}: ${e.value}', () {}),
+      ]);
+    }
   }
 
   bool _loadingXray = false;
@@ -307,7 +460,7 @@ class _PanelSettingsScreenState extends State<PanelSettingsScreen> {
         final g = _groups.firstWhere((g) => g.match(k));
         grouped.putIfAbsent(g.id, () => []).add(k);
       }
-      body = ListView(
+      final list = ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           _actions(s),
@@ -327,11 +480,19 @@ class _PanelSettingsScreenState extends State<PanelSettingsScreen> {
                 title: s.t(g.id),
                 badge: '${grouped[g.id]!.length}',
                 icon: g.icon,
-                initiallyExpanded: _q.isNotEmpty || g.id == 'grp_panel',
-                children: [for (final k in grouped[g.id]!) _field(s, k, st[k])],
+                id: g.id,
+                children: [
+                  if (g.id == 'grp_security')
+                    Note(s.p('Two-factor sign-in is turned on and off in More › Account and security.',
+                        'ورود دومرحله‌ای از «بیشتر › حساب و امنیت» روشن و خاموش می‌شود.')),
+                  for (final k in grouped[g.id]!) _field(s, k, st[k]),
+                  ..._tests(s, g.id),
+                ],
               ),
         ],
       );
+      // While searching every matching group is open; otherwise one at a time.
+      body = FormAccordion(expandAll: _q.isNotEmpty, child: list);
     }
     return Scaffold(
       appBar: AppBar(

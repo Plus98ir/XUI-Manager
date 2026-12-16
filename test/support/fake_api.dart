@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:xui_manager/api/http.dart';
 import 'package:xui_manager/api/panel_api.dart';
 import 'package:xui_manager/models/models.dart';
 import 'package:xui_manager/utils/inbound_defaults.dart';
@@ -70,7 +71,7 @@ class FakeApi extends PanelApi {
 
   static final _inbounds = [
     const InboundInfo(id: 3, tag: 'inbound-2542', remark: 'DE WS', protocol: 'vless', port: 2542, network: 'ws', security: 'tls', up: 17410966013, down: 247009967247, total: 0, clientCount: 12),
-    const InboundInfo(id: 6, tag: 'inbound-3103', remark: 'NL xHTTP CDN with a very long remark name', protocol: 'vless', port: 3103, network: 'xhttp', security: 'tls', up: 5100000000, down: 91000000000, total: 536870912000, clientCount: 31),
+    const InboundInfo(id: 6, tag: 'inbound-3103', remark: 'NL xHTTP CDN with a very long remark name', protocol: 'vless', port: 3103, network: 'xhttp', security: 'tls', up: 5100000000, down: 91000000000, total: 536870912000, clientCount: 31, raw: {'nodeId': 1}),
     const InboundInfo(id: 21, tag: 'inbound-8442', remark: 'Reality', protocol: 'vless', port: 8442, network: 'tcp', security: 'reality', up: 1200000000, down: 33000000000, total: 0, clientCount: 4, enabled: false),
     const InboundInfo(id: 30, tag: 'inbound-8388', remark: 'SS 2022', protocol: 'shadowsocks', port: 8388, network: 'tcp', security: 'none', up: 0, down: 0, total: 0, clientCount: 0),
   ];
@@ -166,7 +167,35 @@ class FakeApi extends PanelApi {
   }
 
   @override
-  Future<void> saveInbound(Map<String, dynamic> inbound, {int? id}) async => saved.add(inbound);
+  Future<int?> saveInbound(Map<String, dynamic> inbound, {int? id}) async {
+    saved.add(inbound);
+    return id ?? 99;
+  }
+
+  @override
+  bool get renamedProtocols => true;
+
+  @override
+  bool get fallbacksApi => true;
+
+  @override
+  bool get v3Protocols => true;
+
+  @override
+  Future<List<Map<String, String>>> newVlessEnc() async => [
+        {'id': 'x25519', 'label': 'X25519', 'decryption': 'mlkem.native.600s.dec', 'encryption': 'mlkem.native.0rtt.enc'},
+      ];
+
+  @override
+  Future<(String, String)> newMldsa65() async => ('seed', 'verify');
+
+  @override
+  Future<List<Map<String, dynamic>>> inboundFallbacks(int id) async => [
+        {'childId': 3, 'name': '', 'alpn': '', 'path': '/ws', 'dest': '', 'xver': 0},
+      ];
+
+  @override
+  Future<void> saveInboundFallbacks(int id, List<Map<String, dynamic>> rows) async {}
 
   @override
   Future<(String, String)> newRealityKeys() async => ('priv-key', 'pub-key');
@@ -260,6 +289,152 @@ class FakeApi extends PanelApi {
       ],
     },
   });
+
+  @override
+  bool get isV3 => true;
+
+  /// Paths the glass screens called, for checks.
+  final calls = <String>[];
+
+  static final _now = DateTime(2026, 12, 16, 12).millisecondsSinceEpoch;
+
+  @override
+  Future<dynamic> raw(String method, String path,
+      {Object? json,
+      Map<String, Object>? form,
+      Map<String, String>? query,
+      Upload? upload,
+      Duration? timeout}) async {
+    calls.add('$method $path');
+    if (method != 'GET' && !path.endsWith('/list') && !path.endsWith('overview')) return null;
+    switch (path) {
+      case '/panel/api/hosts/list':
+        return [
+          {
+            'groupId': 1,
+            'remark': 'CDN Germany',
+            'hosts': ['cdn.example.com', 'cdn2.example.com'],
+            'port': 443,
+            'security': 'tls',
+            'snis': ['cdn.example.com'],
+            'inboundIds': [21, 22],
+            'tags': ['de'],
+          },
+          {
+            'groupId': 2,
+            'remark': 'Direct IP',
+            'hosts': ['203.0.113.7'],
+            'port': 0,
+            'security': 'same',
+            'inboundIds': [21],
+            'isHidden': true,
+          },
+        ];
+      case '/panel/api/clients/groups':
+        return [
+          {'name': 'family', 'clientCount': 4, 'trafficUsed': 52 * 1073741824, 'hostGroupIds': [1]},
+          {'name': 'vip', 'clientCount': 0, 'up': 0, 'down': 0},
+        ];
+      case '/panel/api/nodes/overview':
+        return {
+          'fleet': {'clientCount': 120, 'onlineCount': 34},
+          'master': {'counts': {}},
+          'nodes': [
+            {
+              'id': 1,
+              'guid': 'g1',
+              'name': 'Frankfurt',
+              'address': 'fra.example.com',
+              'port': 2053,
+              'scheme': 'https',
+              'enable': true,
+              'status': 'online',
+              'latencyMs': 42,
+              'cpuPct': 12.5,
+              'memPct': 48.0,
+              'clientCount': 80,
+              'onlineCount': 21,
+              'xrayVersion': '25.12.8',
+              'panelVersion': '3.12.0',
+              'uptimeSecs': 864000,
+            },
+            {
+              'id': 2,
+              'guid': 'g2',
+              'name': 'Istanbul',
+              'address': 'ist.example.com',
+              'port': 2053,
+              'scheme': 'https',
+              'enable': true,
+              'status': 'offline',
+              'clientCount': 40,
+            },
+          ],
+        };
+      case '/panel/api/nodes/list':
+        return [
+          {'id': 1, 'guid': 'g1', 'name': 'Frankfurt'},
+          {'id': 2, 'guid': 'g2', 'name': 'Istanbul'},
+        ];
+      case '/panel/api/setting/apiTokens':
+        return [
+          {'id': 1, 'name': 'telegram-bot', 'scope': 'admin', 'enabled': true, 'createdAt': 1790000000, 'expiresAt': 0},
+          {'id': 2, 'name': 'grafana', 'scope': 'monitor', 'enabled': true, 'createdAt': 1792000000, 'expiresAt': _now + 86400000 * 30},
+          {'id': 3, 'name': 'old-script', 'scope': 'node-sync', 'enabled': false, 'createdAt': 1780000000, 'expiresAt': _now - 86400000},
+        ];
+      case '/panel/api/sub-balancers':
+        return [
+          {
+            'id': 1,
+            'remark': 'auto-fastest',
+            'strategy': 'leastPing',
+            'inboundIds': [21, 22],
+            'sortOrder': 1,
+            'enabled': true,
+            'problems': [],
+          },
+          {
+            'id': 2,
+            'remark': 'weighted',
+            'strategy': 'leastLoad',
+            'inboundIds': [21, 31],
+            'memberWeights': {'21': 2.0},
+            'sortOrder': 2,
+            'enabled': true,
+            'problems': [
+              {'code': 'json_incapable_protocol', 'inboundIds': [31], 'detail': 'hysteria'}
+            ],
+          },
+        ];
+      case '/panel/api/realityWatch/list':
+        return [
+          {
+            'inboundId': 21,
+            'target': 'www.microsoft.com:443',
+            'ok': true,
+            'latencyMs': 180,
+            'auto': true,
+            'spares': ['www.apple.com:443', 'dl.google.com:443'],
+            'checkedAt': 1793000000,
+            'events': [
+              {'at': 1792000000, 'from': 'old.example.com:443', 'to': 'www.microsoft.com:443', 'reason': 'TLS handshake failed: EOF'}
+            ],
+          },
+          {
+            'inboundId': 22,
+            'target': 'dead.example.com:443',
+            'ok': false,
+            'reason': 'timeout',
+            'auto': false,
+            'spares': [],
+            'checkedAt': 1793000000,
+          },
+        ];
+      case '/panel/api/inbounds/allLinks':
+        return ['vless://00000000-0000-4000-8000-000000000000@de.example.com:443#alice'];
+    }
+    return null;
+  }
 
   @override
   Future<void> saveXrayConfig(String json) async => xray = json;

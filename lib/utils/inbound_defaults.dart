@@ -9,14 +9,27 @@ class InboundDefaults {
   /// Protocols with the full transport (network) + TLS/Reality form.
   static const protocols = ['vless', 'vmess', 'trojan', 'shadowsocks'];
 
-  /// Everything the panel can create, in its own picker order. 3X-UI 3.x
-  /// renamed dokodemo-door to tunnel and socks to mixed, and added the rest.
-  static List<String> protocolsFor({required bool v3}) => v3
+  /// Everything the panel can create, in its own picker order. 3X-UI 2.7
+  /// renamed dokodemo-door to tunnel and socks to mixed; 3.x added the rest.
+  static List<String> protocolsFor({required bool v3, bool renamed = false}) => v3
       ? const [
           'vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria', 'tuic', 'wireguard', //
           'amneziawg', 'mtproto', 'mixed', 'http', 'tunnel', 'tun',
         ]
-      : const ['vless', 'vmess', 'trojan', 'shadowsocks', 'wireguard', 'socks', 'http', 'dokodemo-door'];
+      : renamed
+          ? const ['vless', 'vmess', 'trojan', 'shadowsocks', 'wireguard', 'mixed', 'http', 'tunnel']
+          : const ['vless', 'vmess', 'trojan', 'shadowsocks', 'wireguard', 'socks', 'http', 'dokodemo-door'];
+
+  /// VLESS/Trojan over raw TCP with TLS/Reality can hand unmatched traffic
+  /// to fallbacks.
+  static bool fallbacksAllowed(String protocol, String network, String security) =>
+      (protocol == 'vless' || protocol == 'trojan') &&
+      network == 'tcp' &&
+      (security == 'tls' || security == 'reality');
+
+  /// Uses the 3.x `tunnel` settings (rewriteAddress/rewritePort); 2.7-2.8
+  /// kept the dokodemo-door fields under the new name.
+  static bool v3Tunnel(String protocol, {required bool v3}) => protocol == 'tunnel' && v3;
 
   static String protocolLabel(String p) => switch (p) {
         'vless' || 'vmess' || 'http' || 'tun' => p.toUpperCase(),
@@ -73,6 +86,10 @@ class InboundDefaults {
         'total': 0,
         if (v3) 'trafficReset': 'never',
         if (v3) 'trafficResetDay': 1,
+        if (v3) 'shareAddrStrategy': 'node',
+        if (v3) 'subSortIndex': 1,
+        if (v3) 'excludeFromSub': false,
+        if (v3) 'disableFlow': false,
         'settings': settingsFor('vless'),
         'streamSettings': {
           'network': 'tcp',
@@ -87,7 +104,8 @@ class InboundDefaults {
         },
       };
 
-  static Map<String, dynamic> settingsFor(String protocol) => switch (protocol) {
+  static Map<String, dynamic> settingsFor(String protocol, {bool v3 = true}) =>
+      switch (protocol) {
         'vless' => {'clients': <dynamic>[], 'decryption': 'none', 'fallbacks': <dynamic>[]},
         'trojan' => {'clients': <dynamic>[], 'fallbacks': <dynamic>[]},
         'shadowsocks' => {
@@ -140,8 +158,18 @@ class InboundDefaults {
             ],
             'allowTransparent': false,
           },
-        'tunnel' => {'portMap': <String, dynamic>{}, 'allowedNetwork': 'tcp,udp', 'followRedirect': false},
-        'dokodemo-door' => {'address': '', 'port': 0, 'network': 'tcp,udp', 'followRedirect': false},
+        'tunnel' when v3 => {
+            'portMap': <String, dynamic>{},
+            'allowedNetwork': 'tcp,udp',
+            'followRedirect': false,
+          },
+        'tunnel' || 'dokodemo-door' => {
+            'address': '',
+            'port': 0,
+            if (protocol == 'tunnel') 'portMap': <String, dynamic>{},
+            'network': 'tcp,udp',
+            'followRedirect': false,
+          },
         'tun' => {
             'name': 'xray0',
             'mtu': 1500,
@@ -155,7 +183,8 @@ class InboundDefaults {
       };
 
   /// streamSettings the panel form sets when this protocol is picked.
-  static Map<String, dynamic> streamFor(String protocol, Map<String, dynamic> current) =>
+  static Map<String, dynamic> streamFor(String protocol, Map<String, dynamic> current,
+          {bool v3 = true}) =>
       switch (protocol) {
         'hysteria' => {
             'network': 'hysteria',
@@ -174,13 +203,48 @@ class InboundDefaults {
               ],
             },
           },
-        'wireguard' || 'tunnel' => {'security': 'none'},
+        'wireguard' => {'security': 'none'},
+        'tunnel' when v3 => {'security': 'none'},
         _ => current['network'] == null || current['network'] == 'hysteria'
             ? {'network': 'tcp', 'security': 'none', 'tcpSettings': transportFor('tcp')}
             : current,
       };
 
   static String settingsKey(String network) => '${network}Settings';
+
+  /// Names the panel shows in its Transmission picker.
+  static String networkLabel(String n) => switch (n) {
+        'tcp' => 'RAW',
+        'kcp' => 'mKCP',
+        'ws' => 'WebSocket',
+        'grpc' => 'gRPC',
+        'httpupgrade' => 'HTTPUpgrade',
+        'xhttp' => 'XHTTP',
+        _ => n,
+      };
+
+  /// sockopt block the panel adds when its Sockopt switch is turned on.
+  static Map<String, dynamic> sockopt() => {
+        'acceptProxyProtocol': false,
+        'tcpFastOpen': false,
+        'mark': 0,
+        'tproxy': 'off',
+        'tcpMptcp': false,
+        'penetrate': false,
+        'domainStrategy': 'AsIs',
+        'tcpMaxSeg': 0,
+        'dialerProxy': '',
+        'tcpKeepAliveInterval': 0,
+        'tcpKeepAliveIdle': 0,
+        'tcpUserTimeout': 0,
+        'tcpcongestion': 'bbr',
+        'V6Only': false,
+        'tcpWindowClamp': 0,
+        'interface': '',
+        'trustedXForwardedFor': <dynamic>[],
+        'addressPortStrategy': 'none',
+        'customSockopt': <dynamic>[],
+      };
 
   static Map<String, dynamic> transportFor(String network) => switch (network) {
         'ws' => {

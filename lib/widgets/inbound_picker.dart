@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n.dart';
 import '../models/models.dart';
 import '../theme.dart';
+import 'glass.dart';
 
 /// Form field that opens a searchable list of inbounds (single or multi select)
 /// instead of spreading every inbound on the screen.
@@ -26,10 +27,8 @@ class InboundPickerField extends StatelessWidget {
       '${ib.title} · ${ib.protocol}${ib.port != null ? ':${ib.port}' : ''}';
 
   Future<void> _open(BuildContext context) async {
-    final result = await showModalBottomSheet<Set<int>>(
+    final result = await showGlassSheet<Set<int>>(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
       builder: (_) => _PickerSheet(inbounds: inbounds, initial: selected, multi: multi),
     );
     if (result != null) onChanged(result);
@@ -88,8 +87,20 @@ class InboundPickerField extends StatelessWidget {
   }
 }
 
+/// The picker on its own; null when cancelled.
+Future<Set<int>?> showInboundSheet(BuildContext context, List<InboundInfo> inbounds,
+        {String? title, Set<int> initial = const {}, bool multi = true}) =>
+    showGlassSheet<Set<int>>(
+      context: context,
+      builder: (_) =>
+          _PickerSheet(inbounds: inbounds, initial: initial, multi: multi, title: title),
+    );
+
 class _PickerSheet extends StatefulWidget {
-  const _PickerSheet({required this.inbounds, required this.initial, required this.multi});
+  const _PickerSheet(
+      {required this.inbounds, required this.initial, required this.multi, this.title});
+
+  final String? title;
 
   final List<InboundInfo> inbounds;
   final Set<int> initial;
@@ -126,7 +137,7 @@ class _PickerSheetState extends State<_PickerSheet> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(s.t('select_inbounds'),
+                      child: Text(widget.title ?? s.t('select_inbounds'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleMedium),

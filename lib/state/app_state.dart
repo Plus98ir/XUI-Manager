@@ -10,13 +10,15 @@ import '../theme.dart';
 class AppState extends ChangeNotifier {
   static const _storage = FlutterSecureStorage();
   static const _panelsKey = 'panels_v1';
+  static const _styleKey = 'style_v2';
   static const maxPanels = 20;
 
   late SharedPreferences _prefs;
   List<PanelConfig> _panels = [];
   Locale locale = const Locale('fa');
   ThemeMode themeMode = ThemeMode.dark;
-  AppStyle style = AppStyle.aurora;
+  AppStyle style = AppStyle.glass;
+  bool autoUpdateCheck = true;
 
   List<PanelConfig> get panels => List.unmodifiable(_panels);
 
@@ -30,8 +32,10 @@ class AppState extends ChangeNotifier {
     themeMode = ThemeMode.values.firstWhere(
         (m) => m.name == _prefs.getString('theme'),
         orElse: () => ThemeMode.dark);
-    style = AppStyle.values.firstWhere((v) => v.name == _prefs.getString('style'),
-        orElse: () => AppStyle.aurora);
+    // A new key on purpose: everyone starts on the glass redesign once.
+    style = AppStyle.values.firstWhere((v) => v.name == _prefs.getString(_styleKey),
+        orElse: () => AppStyle.glass);
+    autoUpdateCheck = _prefs.getBool('auto_update_check') ?? true;
     try {
       final raw = await _storage.read(key: _panelsKey);
       if (raw != null) {
@@ -85,9 +89,25 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setAutoUpdateCheck(bool v) {
+    autoUpdateCheck = v;
+    _prefs.setBool('auto_update_check', v);
+    notifyListeners();
+  }
+
+  /// True at most once per [every]; remembers the time it said yes.
+  bool updateCheckDue({Duration every = const Duration(hours: 12)}) {
+    if (!autoUpdateCheck) return false;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final last = _prefs.getInt('last_update_check') ?? 0;
+    if (now - last < every.inMilliseconds) return false;
+    _prefs.setInt('last_update_check', now);
+    return true;
+  }
+
   void setStyle(AppStyle v) {
     style = v;
-    _prefs.setString('style', v.name);
+    _prefs.setString(_styleKey, v.name);
     notifyListeners();
   }
 }

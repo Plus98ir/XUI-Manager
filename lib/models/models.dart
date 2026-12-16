@@ -110,6 +110,28 @@ class PanelUser {
   final String? protocol;
   final Map<String, dynamic> raw;
 
+  PanelUser copyWith({Map<String, dynamic>? raw}) => PanelUser(
+        key: key,
+        name: name,
+        enabled: enabled,
+        status: status,
+        up: up,
+        down: down,
+        total: total,
+        expiry: expiry,
+        expiryDaysAfterFirstUse: expiryDaysAfterFirstUse,
+        online: online,
+        lastOnline: lastOnline,
+        subUrl: subUrl,
+        links: links,
+        note: note,
+        limitIp: limitIp,
+        inboundId: inboundId,
+        inboundName: inboundName,
+        protocol: protocol,
+        raw: raw ?? this.raw,
+      );
+
   int get used => up + down;
 
   double? get usage =>
@@ -170,9 +192,13 @@ class InboundInfo {
     this.total,
     this.clientCount,
     this.expiry,
+    this.raw = const {},
   });
 
   final int? id;
+
+  /// The record as the panel sent it (x-ui only).
+  final Map<String, dynamic> raw;
   final String tag;
   final String remark;
   final String protocol;

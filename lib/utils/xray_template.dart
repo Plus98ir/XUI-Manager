@@ -44,8 +44,10 @@ class XrayTemplate {
           if ((asStr(o['tag']) ?? '').isNotEmpty) asStr(o['tag'])!,
       ];
 
+  List<Map<String, dynamic>> get balancers => _list(routing, 'balancers');
+
   List<String> get balancerTags => [
-        for (final b in _list(routing, 'balancers'))
+        for (final b in balancers)
           if ((asStr(b['tag']) ?? '').isNotEmpty) asStr(b['tag'])!,
       ];
 
@@ -93,6 +95,8 @@ const ruleMatchKeys = [
   'inboundTag',
   'user',
   'source',
+  'sourceIP',
+  'vlessRoute',
 ];
 
 /// Short "key: a, b, c" lines describing what a rule matches.

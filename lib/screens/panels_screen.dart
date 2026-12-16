@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../utils/format.dart';
+import '../widgets/app_update.dart';
 import '../widgets/common.dart';
 import '../widgets/panel_status_line.dart';
 import '../widgets/soft.dart';
@@ -25,6 +26,14 @@ class _PanelsScreenState extends State<PanelsScreen> {
   int _refreshToken = 0;
 
   Future<void> _refresh() async => setState(() => _refreshToken++);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && context.read<AppState>().updateCheckDue()) checkAppUpdate(context);
+    });
+  }
 
   Future<void> _openForm([PanelConfig? panel]) async {
     await Navigator.push(

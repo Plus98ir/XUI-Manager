@@ -17,7 +17,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xui_manager/api/panel_api.dart';
 import 'package:xui_manager/l10n.dart';
 import 'package:xui_manager/models/models.dart';
+import 'package:xui_manager/screens/account_screens.dart';
 import 'package:xui_manager/screens/dashboard_tab.dart';
+import 'package:xui_manager/screens/groups_screen.dart';
+import 'package:xui_manager/screens/hosts_screen.dart';
+import 'package:xui_manager/screens/inbound_tools.dart';
+import 'package:xui_manager/screens/more_tab.dart';
+import 'package:xui_manager/screens/nodes_screen.dart';
+import 'package:xui_manager/screens/xray_tab.dart';
 import 'package:xui_manager/screens/inbound_form_screen.dart';
 import 'package:xui_manager/screens/inbounds_tab.dart';
 import 'package:xui_manager/screens/outbounds_screen.dart';
@@ -127,6 +134,18 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       }
 
+      // Opens the form section titled by l10n [key].
+      Future<void> open(WidgetTester t, String key, {double drag = 0}) async {
+        await t.tap(find.text(S(lang).t(key)).hitTestable().first);
+        for (var i = 0; i < 4; i++) {
+          await t.pump(const Duration(milliseconds: 150));
+        }
+        if (drag != 0) {
+          await t.drag(find.byType(ListView).first, Offset(0, -drag));
+          await t.pump(const Duration(milliseconds: 500));
+        }
+      }
+
       final api = FakeApi(const PanelConfig(id: 'p0', name: 'x', type: PanelType.threeXui, url: 'https://x'));
 
       testWidgets('panels', (t) => shot(t, '01_panels', const PanelsScreen()));
@@ -153,18 +172,17 @@ void main() {
         final user = (await api.users()).first;
         await shot(t, '06_user_detail', UserDetailScreen(api: api, user: user));
       });
-      testWidgets('user form', (t) => shot(t, '07_user_form', UserFormScreen(api: api)));
+      testWidgets('user form', (t) => shot(t, '07_user_form', UserFormScreen(api: api),
+          before: () => open(t, 'section_basic')));
       testWidgets('user form bottom', (t) => shot(t, '08_user_form_bottom', UserFormScreen(api: api),
-          before: () async {
-            await t.drag(find.byType(ListView).first, const Offset(0, -900));
-            await t.pump(const Duration(milliseconds: 500));
-          }));
+          before: () => open(t, 'section_credentials')));
       testWidgets('user edit', (t) async {
         final user = (await api.users())[1];
         await shot(t, '09_user_edit', UserFormScreen(api: api, user: user));
       });
       testWidgets('inbound picker', (t) => shot(t, '10_inbound_picker', UserFormScreen(api: api),
           before: () async {
+            await open(t, 'section_basic');
             await t.tap(find.byIcon(Icons.hub_outlined));
             for (var i = 0; i < 5; i++) {
               await t.pump(const Duration(milliseconds: 300));
@@ -173,38 +191,43 @@ void main() {
       testWidgets('inbounds', (t) => shot(t, '11_inbounds', Scaffold(body: SafeArea(child: InboundsTab(api: api, active: true)))));
       testWidgets('inbound new', (t) => shot(t, '12_inbound_new', InboundFormScreen(api: api)));
       testWidgets('inbound reality', (t) => shot(t, '13_inbound_reality', InboundFormScreen(api: api, inboundId: 21),
+          before: () => open(t, 'section_security', drag: 150)));
+      testWidgets('inbound fallbacks', (t) => shot(t, '26_inbound_fallbacks', InboundFormScreen(api: api, inboundId: 21),
+          before: () => open(t, 'section_protocol', drag: 100)));
+      testWidgets('inbound basic', (t) => shot(t, '27_inbound_basic', InboundFormScreen(api: api, inboundId: 21),
+          before: () => open(t, 'section_basic', drag: 450)));
+      testWidgets('inbound stream', (t) => shot(t, '30_inbound_stream', InboundFormScreen(api: api, inboundId: 21),
           before: () async {
-            await t.drag(find.byType(ListView).first, const Offset(0, -700));
-            await t.pump(const Duration(milliseconds: 500));
+            await open(t, 'section_stream');
+            await t.tap(find.text('Sockopt').hitTestable());
+            for (var i = 0; i < 4; i++) {
+              await t.pump(const Duration(milliseconds: 150));
+            }
           }));
+      testWidgets('inbound reality keys', (t) => shot(t, '31_inbound_reality_keys', InboundFormScreen(api: api, inboundId: 21),
+          before: () => open(t, 'section_security', drag: 900)));
       testWidgets('inbound hysteria', (t) => shot(t, '21_inbound_hysteria', InboundFormScreen(api: api, inboundId: 31),
-          before: () async {
-            await t.drag(find.byType(ListView).first, const Offset(0, -700));
-            await t.pump(const Duration(milliseconds: 500));
-          }));
+          before: () => open(t, 'section_stream')));
       testWidgets('inbound wireguard', (t) => shot(t, '22_inbound_wireguard', InboundFormScreen(api: api, inboundId: 32),
-          before: () async {
-            await t.drag(find.byType(ListView).first, const Offset(0, -500));
-            await t.pump(const Duration(milliseconds: 500));
-          }));
+          before: () => open(t, 'section_protocol')));
       testWidgets('inbound mixed', (t) => shot(t, '23_inbound_mixed', InboundFormScreen(api: api, inboundId: 33),
-          before: () async {
-            await t.drag(find.byType(ListView).first, const Offset(0, -500));
-            await t.pump(const Duration(milliseconds: 500));
-          }));
+          before: () => open(t, 'section_protocol')));
       testWidgets('inbound tuic', (t) => shot(t, '24_inbound_tuic', InboundFormScreen(api: api, inboundId: 34),
-          before: () async {
-            await t.drag(find.byType(ListView).first, const Offset(0, -500));
-            await t.pump(const Duration(milliseconds: 500));
-          }));
+          before: () => open(t, 'section_protocol')));
       testWidgets('inbound protocols', (t) => shot(t, '25_inbound_protocols', InboundFormScreen(api: api),
           before: () async {
-            await t.tap(find.text('VLESS').first);
+            await open(t, 'section_basic');
+            await t.tap(find.text('VLESS').hitTestable().first);
             for (var i = 0; i < 5; i++) {
               await t.pump(const Duration(milliseconds: 300));
             }
           }));
       testWidgets('settings', (t) => shot(t, '14_settings', PanelSettingsScreen(api: api)));
+      testWidgets('settings open', (t) => shot(t, '28_settings_open', PanelSettingsScreen(api: api),
+          before: () async {
+            await open(t, 'grp_telegram');
+            await open(t, 'grp_panel'); // closes grp_telegram
+          }));
       testWidgets('outbounds', (t) => shot(t, '15_outbounds', OutboundsScreen(api: api)));
       testWidgets('routing', (t) => shot(t, '16_routing', RoutingScreen(api: api)));
       testWidgets('rule form', (t) => shot(
@@ -219,7 +242,36 @@ void main() {
             },
             targets: const ['direct', 'blocked', 'warp'],
             inboundTags: const ['inbound-2542', 'inbound-3103'],
-          )));
+            inboundRemarks: const {'inbound-2542': 'DE WS'},
+            userEmails: const ['alice', 'bob'],
+          ),
+          before: () => open(t, 'rule_match', drag: 500)));
+      testWidgets('rule target', (t) => shot(
+          t,
+          '32_rule_target',
+          RuleFormScreen(
+            rule: const {'type': 'field', 'outboundTag': 'warp', 'user': ['alice']},
+            targets: const ['direct', 'blocked', 'warp', 'sub-de-1', 'balancer:auto'],
+            inboundTags: const [],
+          ),
+          before: () => open(t, 'rule_target')));
+      testWidgets('rule picker', (t) => shot(
+          t,
+          '29_rule_picker',
+          RuleFormScreen(
+            rule: const {'type': 'field', 'outboundTag': 'warp', 'inboundTag': ['inbound-2542']},
+            targets: const ['direct', 'blocked', 'warp'],
+            inboundTags: const ['inbound-2542', 'inbound-3103', 'inbound-443'],
+          ),
+          before: () async {
+            await open(t, 'rule_match');
+            await t.ensureVisible(find.text('inbound-2542'));
+            await t.pump(const Duration(milliseconds: 300));
+            await t.tap(find.text('inbound-2542'));
+            for (var i = 0; i < 5; i++) {
+              await t.pump(const Duration(milliseconds: 300));
+            }
+          }));
       testWidgets('status', (t) => shot(t, '19_status', Scaffold(body: SafeArea(child: DashboardTab(api: FakeApi(api.config), active: true))),
           before: () async {
             for (var i = 0; i < 40; i++) {
@@ -234,6 +286,39 @@ void main() {
             await t.drag(find.byType(ListView).first, const Offset(0, -700));
             await t.pump(const Duration(milliseconds: 500));
           }));
+      Widget tab(Widget w) => Scaffold(body: w);
+      testWidgets('more', (t) => shot(t, '33_more', tab(MoreTab(api: api, panel: state.panels.first, onSwitch: () {}))));
+      testWidgets('account', (t) => shot(t, '34_account', AccountScreen(api: api, panel: state.panels.first)));
+      testWidgets('two factor', (t) => shot(t, '35_two_factor', const TwoFactorSetupScreen(secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP')));
+      testWidgets('tokens', (t) => shot(t, '36_tokens', ApiTokensScreen(api: api)));
+      testWidgets('sub balancers', (t) => shot(t, '37_sub_balancers', SubBalancersScreen(api: api)));
+      testWidgets('groups', (t) => shot(t, '38_groups', GroupsScreen(api: api)));
+      testWidgets('hosts', (t) => shot(t, '39_hosts', HostsScreen(api: api)));
+      testWidgets('nodes', (t) => shot(t, '40_nodes', NodesScreen(api: api)));
+      testWidgets('reality watch', (t) => shot(t, '41_reality_watch', RealityWatchScreen(api: api)));
+      testWidgets('reality scan', (t) => shot(t, '42_reality_scan', RealityScanScreen(api: api)));
+      testWidgets('xray', (t) => shot(t, '43_xray', tab(XrayTab(api: api))));
+      testWidgets('inbound actions', (t) => shot(t, '44_inbound_actions', tab(InboundsTab(api: api, active: true)),
+          before: () async {
+            await t.tap(find.text('DE WS').hitTestable().first);
+            for (var i = 0; i < 5; i++) {
+              await t.pump(const Duration(milliseconds: 300));
+            }
+          }));
+      testWidgets('inbounds menu', (t) => shot(t, '45_inbounds_menu', tab(InboundsTab(api: api, active: true)),
+          before: () async {
+            await t.tap(find.byIcon(Icons.more_horiz_rounded).hitTestable().first);
+            for (var i = 0; i < 5; i++) {
+              await t.pump(const Duration(milliseconds: 300));
+            }
+          }));
+      testWidgets('move inbound', (t) async {
+        final ib = (await api.inbounds())[2];
+        await shot(t, '46_move', MoveInboundScreen(api: api, inbound: ib, nodes: const [
+          {'id': 1, 'name': 'Frankfurt', 'enable': true},
+          {'id': 2, 'name': 'Istanbul', 'enable': true},
+        ], source: 0));
+      });
       testWidgets('app settings', (t) => shot(t, '18_app_settings', const SettingsScreen()));
     });
   }

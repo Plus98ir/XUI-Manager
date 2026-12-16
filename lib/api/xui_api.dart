@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../models/models.dart';
 import '../utils/json.dart';
 import '../utils/random.dart';
+import '../utils/totp.dart';
 import 'http.dart';
 import 'panel_api.dart';
 import 'xui_links.dart';
@@ -11,7 +13,20 @@ import 'xui_links.dart';
 /// POST /login or, on 3X-UI 3.x, an API token sent as a Bearer header. API
 /// routes differ between versions, so they are detected once.
 class XuiApi extends PanelApi {
-  XuiApi(super.config) : _http = PanelHttp(allowInsecure: config.allowInsecure);
+  XuiApi(super.config) : _http = PanelHttp(allowInsecure: config.allowInsecure) {
+    // Reuse the session of an earlier client for the same login, so every
+    // screen doesn't sign in again (and 2FA is asked once).
+    final s = _sessions[_sessionKey];
+    if (s != null) {
+      _http.cookies.addAll(s.$1);
+      _csrf = s.$2;
+      _loggedIn = true;
+    }
+  }
+
+  static final _sessions = <String, (Map<String, String>, String?)>{};
+  String get _sessionKey =>
+      '${config.baseUrl}|${config.username}|${config.password}|${config.allowInsecure}';
 
   final PanelHttp _http;
   bool _loggedIn = false;
@@ -25,6 +40,12 @@ class XuiApi extends PanelApi {
   bool _subTried = false;
   String? _onlinesPath;
   bool? _v3; // 3X-UI 3.x client catalog (/panel/api/clients)
+  bool? _renamed; // tunnel/mixed protocol names (3X-UI 2.7+)
+  bool _v3Protocols = false; // 3.x panel even if its client catalog failed
+  List<String> _extraOutboundTags = const [];
+
+  @override
+  List<String> get extraOutboundTags => _extraOutboundTags;
   bool _onlinesUnsupported = false;
   List<Map<String, dynamic>> _rawInbounds = [];
 
@@ -61,7 +82,12 @@ class XuiApi extends PanelApi {
       _tokenMode ? {'Authorization': 'Bearer ${config.token}'} : null;
 
   @override
-  Future<void> login() async {
+  Future<void> loginWithCode(String code) => _login(code);
+
+  @override
+  Future<void> login() => _login(null);
+
+  Future<void> _login(String? code) async {
     if (_tokenMode) {
       // No session needed; just verify the token against a read-only route.
       final r = await _http.send('GET', _u('/panel/api/server/status'), headers: _authHeaders);
@@ -79,16 +105,24 @@ class XuiApi extends PanelApi {
           r.status);
     }
     _loggedIn = false;
+    _sessions.remove(_sessionKey);
     _http.cookies.clear();
     _csrf = await _fetchCsrf();
+    final otp = code ?? totpCode(config.totpSecret);
     final r = await _http.send('POST', _u('/login'),
-        form: {'username': config.username, 'password': config.password},
+        form: {
+          'username': config.username,
+          'password': config.password,
+          if (otp != null) 'twoFactorCode': otp,
+        },
         headers: _csrfHeaders('POST'));
     final j = r.json;
     if (j is Map && j['success'] == true) {
       _loggedIn = true;
+      _sessions[_sessionKey] = (Map.of(_http.cookies), _csrf);
       return;
     }
+    if (otp == null && await _wantsTwoFactor()) throw TwoFactorRequired();
     final msg = j is Map ? (j['msg']?.toString() ?? '') : '';
     if (msg.isNotEmpty) throw ApiException(msg, r.status);
     if (r.status == 404) {
@@ -97,6 +131,16 @@ class XuiApi extends PanelApi {
           404);
     }
     throw ApiException('Login failed (HTTP ${r.status}).', r.status);
+  }
+
+  Future<bool> _wantsTwoFactor() async {
+    try {
+      final j = (await _http.send('POST', _u('/getTwoFactorEnable'), headers: _csrfHeaders('POST')))
+          .json;
+      return j is Map && j['success'] == true && j['obj'] == true;
+    } on ApiException {
+      return false;
+    }
   }
 
   /// The session's CSRF token from `GET /csrf-token`; null on panels that
@@ -128,28 +172,46 @@ class XuiApi extends PanelApi {
       (r.status >= 300 && r.status < 400) ||
       (r.ok && r.json == null);
 
-  Future<dynamic> _call(String method, String path,
-      {Map<String, String>? form, Object? json}) async {
+  Future<HttpResult> _request(String method, String path,
+      {Map<String, Object>? form,
+      Object? json,
+      Map<String, String>? query,
+      Upload? upload,
+      Duration? timeout,
+      bool binary = false}) async {
+    var uri = _u(path);
+    if (query != null && query.isNotEmpty) uri = uri.replace(queryParameters: query);
+    Future<HttpResult> go(Map<String, String>? headers) => _http.send(method, uri,
+        form: form, json: json, upload: upload, timeout: timeout, headers: headers);
     HttpResult r;
     if (_tokenMode) {
-      r = await _http.send(method, _u(path), form: form, json: json, headers: _authHeaders);
+      r = await go(_authHeaders);
       if (r.status == 401 || r.status == 403) {
         throw ApiException('API token was rejected by the panel.', r.status);
       }
     } else {
       await _ensureLogin();
-      r = await _http.send(method, _u(path),
-          form: form, json: json, headers: _csrfHeaders(method));
-      if (_authLost(r)) {
+      r = await go(_csrfHeaders(method));
+      if (binary ? !r.ok && _authLost(r) : _authLost(r)) {
         _loggedIn = false;
         await _ensureLogin();
-        r = await _http.send(method, _u(path),
-            form: form, json: json, headers: _csrfHeaders(method));
+        r = await go(_csrfHeaders(method));
       }
     }
     if (r.status == 404 || (r.status >= 300 && r.status < 400)) {
       throw NotFoundException(path);
     }
+    return r;
+  }
+
+  Future<dynamic> _call(String method, String path,
+      {Map<String, Object>? form,
+      Object? json,
+      Map<String, String>? query,
+      Upload? upload,
+      Duration? timeout}) async {
+    final r = await _request(method, path,
+        form: form, json: json, query: query, upload: upload, timeout: timeout);
     final j = r.json;
     if (!r.ok || j is! Map) {
       throw ApiException('Unexpected response (HTTP ${r.status}) from $path', r.status);
@@ -158,6 +220,51 @@ class XuiApi extends PanelApi {
       throw ApiException((j['msg'] ?? 'Request failed').toString());
     }
     return j['obj'];
+  }
+
+  @override
+  bool get isV3 => _v3 == true || _v3Protocols;
+
+  @override
+  Future<dynamic> raw(String method, String path,
+          {Object? json,
+          Map<String, Object>? form,
+          Map<String, String>? query,
+          Upload? upload,
+          Duration? timeout}) =>
+      _call(method, _route(path),
+          form: form, json: json, query: query, upload: upload, timeout: timeout);
+
+  /// Before 3.x the server routes were at `/server/…`.
+  String _route(String path) =>
+      !isV3 && path.startsWith('/panel/api/server/') ? path.substring('/panel/api'.length) : path;
+
+  @override
+  Future<(String, Uint8List)> download(String path) async {
+    final r =
+        await _request('GET', _route(path), binary: true, timeout: const Duration(minutes: 3));
+    if (!r.ok) throw ApiException('Download failed (HTTP ${r.status}).', r.status);
+    if (r.disposition == null && r.json is Map && r.json['success'] == false) {
+      throw ApiException('${r.json['msg'] ?? 'Download failed'}');
+    }
+    return (r.fileName ?? path.split('/').last, r.bytes);
+  }
+
+  @override
+  Future<void> stopCore() async {
+    for (final p in const [
+      '/panel/api/server/stopXrayService',
+      '/server/stopXrayService',
+      '/panel/server/stopXrayService',
+    ]) {
+      try {
+        await _call('POST', p);
+        return;
+      } on NotFoundException {
+        continue;
+      }
+    }
+    throw ApiException('Stop API not found on this panel.');
   }
 
   Future<List<Map<String, dynamic>>> _fetchInbounds() async {
@@ -326,7 +433,71 @@ class XuiApi extends PanelApi {
   bool get hasPanelSettings => true;
 
   @override
-  Future<void> prepare() => _isV3();
+  bool get renamedProtocols => _v3 == true || _v3Protocols || _renamed == true;
+
+  @override
+  bool get v3Protocols => _v3 == true || _v3Protocols;
+
+  @override
+  bool get fallbacksApi => _v3 == true;
+
+  @override
+  Future<void> prepare() async {
+    if (await _isV3()) return;
+    // A 3.x panel can still miss /clients/list (e.g. a stale 404 during
+    // login): the version and 3.x-only protocols tell.
+    _v3Protocols = await _looksV3();
+    if (_v3Protocols) return;
+    _renamed ??= await _detectRenamed();
+  }
+
+  Future<bool> _looksV3() async {
+    try {
+      const only3 = {'hysteria', 'tuic', 'amneziawg', 'mtproto', 'tun'};
+      final list = await _fetchInbounds();
+      if (list.any((e) => only3.contains(asStr(e['protocol'])))) return true;
+      if (_prefix != '/panel/api/inbounds') return false;
+      final v = RegExp(r'^v?(\d+)\.').firstMatch((await status()).panelVersion ?? '');
+      return v != null && int.parse(v[1]!) >= 3;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 3X-UI 2.7 renamed dokodemo-door/socks to tunnel/mixed (with Xray
+  /// 25.9.10). Existing inbounds tell first; otherwise the Xray version.
+  Future<bool> _detectRenamed() async {
+    try {
+      final list = await _fetchInbounds();
+      final protos = list.map((e) => asStr(e['protocol'])).toSet();
+      if (protos.contains('tunnel') || protos.contains('mixed')) return true;
+      if (protos.contains('dokodemo-door') || protos.contains('socks')) return false;
+      if (_prefix != '/panel/api/inbounds') return false; // Alireza X-UI
+      final v = RegExp(r'(\d+)\.(\d+)\.(\d+)').firstMatch((await status()).coreVersion ?? '');
+      if (v == null) return false;
+      final n = [for (var i = 1; i <= 3; i++) int.parse(v[i]!)];
+      return n[0] > 25 || (n[0] == 25 && (n[1] > 9 || (n[1] == 9 && n[2] >= 10)));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 3.x keeps the real VLESS flow per attachment (flow_override); only
+  /// /clients/get resolves it, /clients/list carries the row's own field.
+  @override
+  Future<PanelUser> refreshUser(PanelUser user) async {
+    final fresh = await super.refreshUser(user);
+    if (!await _isV3()) return fresh;
+    try {
+      final obj = asMap(await _call('GET', '/panel/api/clients/get/${_enc(user.name)}'));
+      final client = asMap(obj['client']);
+      if (client.isEmpty) return fresh;
+      final raw = Map<String, dynamic>.from(fresh.raw)..['flow'] = asStr(client['flow']) ?? '';
+      return fresh.copyWith(raw: raw);
+    } catch (_) {
+      return fresh;
+    }
+  }
 
   @override
   Future<List<String>?> fetchLinks(PanelUser user) async {
@@ -493,6 +664,7 @@ class XuiApi extends PanelApi {
         total: asInt(ib['total']),
         clientCount: clients.length,
         expiry: exp > 0 ? DateTime.fromMillisecondsSinceEpoch(exp) : null,
+        raw: ib,
       );
     }).toList();
   }
@@ -817,7 +989,7 @@ class XuiApi extends PanelApi {
   }
 
   @override
-  Future<void> saveInbound(Map<String, dynamic> inbound, {int? id}) async {
+  Future<int?> saveInbound(Map<String, dynamic> inbound, {int? id}) async {
     if (_prefix == null) await _fetchInbounds();
     final v3 = await _isV3();
     final body = Map<String, dynamic>.from(inbound)..remove('clientStats');
@@ -826,8 +998,18 @@ class XuiApi extends PanelApi {
       // 3.x prefers objects; older panels store JSON strings.
       body[k] = v3 ? v : jsonEncode(v);
     }
-    await _call('POST', id == null ? '$_prefix/add' : '$_prefix/update/$id', json: body);
+    final obj = await _call('POST', id == null ? '$_prefix/add' : '$_prefix/update/$id', json: body);
     _rawInbounds = [];
+    return id ?? (obj is Map ? asInt(obj['id'] ?? obj['Id']) : null);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> inboundFallbacks(int id) async =>
+      asList(await _call('GET', '/panel/api/inbounds/$id/fallbacks')).map(asMap).toList();
+
+  @override
+  Future<void> saveInboundFallbacks(int id, List<Map<String, dynamic>> rows) async {
+    await _call('POST', '/panel/api/inbounds/$id/fallbacks', json: {'fallbacks': rows});
   }
 
   @override
@@ -856,6 +1038,21 @@ class XuiApi extends PanelApi {
     }
     if (_prefix == null) await _fetchInbounds();
     await _call('POST', '$_prefix/resetAllClientTraffics/$id');
+  }
+
+  @override
+  Future<List<Map<String, String>>> newVlessEnc() async {
+    final obj = asMap(await _call('GET', '/panel/api/server/getNewVlessEnc'));
+    return [
+      for (final a in asList(obj['auths']).map(asMap))
+        {for (final e in a.entries) e.key: '${e.value ?? ''}'},
+    ];
+  }
+
+  @override
+  Future<(String, String)> newMldsa65() async {
+    final m = asMap(await _call('GET', '/panel/api/server/getNewmldsa65'));
+    return (asStr(m['seed']) ?? '', asStr(m['verify']) ?? '');
   }
 
   @override
@@ -917,6 +1114,18 @@ class XuiApi extends PanelApi {
       try {
         final outer = asMap(await _call('POST', '$p/'));
         _xrayPrefix = p;
+        List<String> tags(dynamic v) {
+          final list = v is String ? (v.isEmpty ? null : jsonDecode(v)) : v;
+          return asList(list).map((e) => '$e').where((e) => e.isNotEmpty).toList();
+        }
+
+        _extraOutboundTags = {
+          ...tags(outer['subscriptionOutboundTags']),
+          ...tags(outer['clientReverseTags']),
+        }.toList();
+        xrayExtras
+          ..clear()
+          ..addAll({...outer}..remove('xraySetting'));
         final inner = outer['xraySetting'];
         final cfg = inner is String ? jsonDecode(inner) : inner;
         return const JsonEncoder.withIndent('  ').convert(cfg);
@@ -931,7 +1140,12 @@ class XuiApi extends PanelApi {
   Future<void> saveXrayConfig(String json) async {
     jsonDecode(json); // throws FormatException on invalid JSON
     if (_xrayPrefix == null) await xrayConfig();
-    await _call('POST', '$_xrayPrefix/update', form: {'xraySetting': json});
+    await _call('POST', '$_xrayPrefix/update', form: {
+      'xraySetting': json,
+      // Left out, the panel would put its own default back.
+      if (asStr(xrayExtras['outboundTestUrl']) case final url? when url.isNotEmpty)
+        'outboundTestUrl': url,
+    });
   }
 
   @override

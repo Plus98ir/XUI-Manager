@@ -4,6 +4,7 @@ import '../api/panel_api.dart';
 import '../l10n.dart';
 import '../utils/xray_template.dart';
 import '../widgets/common.dart';
+import '../widgets/glass.dart';
 
 /// Loads, holds and saves the Xray template for the outbound and routing
 /// editors. Changes stay local until [save].
@@ -80,6 +81,32 @@ mixin XrayTemplateEditor<W extends StatefulWidget> on State<W> {
     );
   }
 
+  /// The editor's page: asks before leaving with unsaved changes; [bar]
+  /// replaces the save button, e.g. while rows are picked.
+  Widget editorPage({
+    required String title,
+    List<Widget> actions = const [],
+    required Widget body,
+    Widget? bar,
+  }) =>
+      PopScope(
+        canPop: !dirty,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop) return;
+          if (await confirmLeave() && mounted) {
+            setState(() => dirty = false);
+            // The route must see the cleared flag before it is popped.
+            await WidgetsBinding.instance.endOfFrame;
+            if (mounted) Navigator.pop(context);
+          }
+        },
+        child: Scaffold(
+          appBar: AppBar(title: Text(title), actions: tpl == null ? null : actions),
+          body: body,
+          bottomNavigationBar: bar ?? (dirty ? saveBar() : null),
+        ),
+      );
+
   Widget? loadingBody() {
     if (tpl != null) return null;
     return loadError != null
@@ -87,6 +114,19 @@ mixin XrayTemplateEditor<W extends StatefulWidget> on State<W> {
         : const Center(child: CircularProgressIndicator());
   }
 }
+
+/// Loads the template, changes it with [fn] and saves it, so nothing else in
+/// it is overwritten with an old copy.
+Future<void> saveTemplateEdit(PanelApi api, void Function(XrayTemplate t) fn) async {
+  final t = XrayTemplate.parse(await api.xrayConfig());
+  fn(t);
+  await api.saveXrayConfig(t.encode());
+}
+
+/// [saveTemplateEdit] behind a spinner; true when it was saved.
+Future<bool> editTemplate(
+        BuildContext context, PanelApi api, void Function(XrayTemplate t) fn) =>
+    runBusy(context, () => saveTemplateEdit(api, fn));
 
 /// Snack bar with a "Restart Xray" button.
 void showRestartSnack(BuildContext context, PanelApi api, String message) {

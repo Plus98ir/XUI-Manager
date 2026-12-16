@@ -41,6 +41,12 @@ Future<HttpServer> fakeV3(List<(String, String, Object?)> calls) async {
           'traffic': {'up': 100, 'down': 200, 'lastOnline': 0},
         }
       ]);
+    } else if (path == '/panel/api/clients/get/alice') {
+      // The effective flow lives on the inbound attachment, not the row.
+      json({
+        'client': {'email': 'alice', 'flow': 'xtls-rprx-vision'},
+        'inboundIds': [1, 2],
+      });
     } else if (path == '/panel/api/inbounds/list') {
       json([
         for (final id in [1, 2])
@@ -66,6 +72,8 @@ Future<HttpServer> fakeV3(List<(String, String, Object?)> calls) async {
       json(jsonEncode({
         'xraySetting': {'log': {'loglevel': 'warning'}},
         'inboundTags': ['inbound-1001'],
+        'clientReverseTags': ['rev-alice'],
+        'subscriptionOutboundTags': ['sub-de-1', 'sub-nl-2'],
       }));
     } else if (path == '/panel/api/server/getNewX25519Cert') {
       json({'privateKey': 'priv', 'publicKey': 'pub'});
@@ -125,6 +133,14 @@ void main() {
     expect(api.supportsMultiInbound, isTrue);
   });
 
+  test('edit form reads the effective flow from /clients/get', () async {
+    final u = (await api.users()).single;
+    expect(u.raw['flow'], isNull);
+    final fresh = await api.refreshUser(u);
+    expect(fresh.raw['flow'], 'xtls-rprx-vision');
+    expect(fresh.raw['inboundIds'], [1, 2]);
+  });
+
   test('create posts client + inboundIds as JSON', () async {
     await api.createUser(UserDraft(name: 'bob', totalBytes: 5, inboundIds: {1, 2}));
     final (_, path, body) = calls.single;
@@ -180,6 +196,8 @@ void main() {
     expect((calls.last.$3 as Map)['subEnable'], true);
     final cfg = await api.xrayConfig();
     expect(jsonDecode(cfg), {'log': {'loglevel': 'warning'}});
+    // Routing can target outbounds that are not in the template.
+    expect(api.extraOutboundTags, ['sub-de-1', 'sub-nl-2', 'rev-alice']);
     await api.saveXrayConfig('{"log":{}}');
     expect(calls.last.$2, '/panel/api/xray/update');
     expect((calls.last.$3 as Map)['xraySetting'], '{"log":{}}');

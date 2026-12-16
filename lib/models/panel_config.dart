@@ -27,6 +27,7 @@ class PanelConfig {
     this.token = '',
     this.allowInsecure = false,
     this.openWeb = false,
+    this.totpSecret = '',
   });
 
   final String id;
@@ -46,6 +47,9 @@ class PanelConfig {
   /// the app's screens.
   final bool openWeb;
 
+  /// Base32 secret of the panel's two-factor login, to sign in by itself.
+  final String totpSecret;
+
   static String newId() =>
       '${DateTime.now().microsecondsSinceEpoch}${Random().nextInt(9999)}';
 
@@ -63,6 +67,7 @@ class PanelConfig {
         'token': token,
         'allowInsecure': allowInsecure,
         'openWeb': openWeb,
+        if (totpSecret.isNotEmpty) 'totpSecret': totpSecret,
       };
 
   factory PanelConfig.fromJson(Map<String, dynamic> j) => PanelConfig(
@@ -76,6 +81,7 @@ class PanelConfig {
         token: j['token']?.toString() ?? '',
         allowInsecure: j['allowInsecure'] == true,
         openWeb: j['openWeb'] == true,
+        totpSecret: j['totpSecret']?.toString() ?? '',
       );
 }
 

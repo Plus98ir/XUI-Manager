@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -10,10 +12,20 @@ import '../utils/format.dart';
 import '../utils/json.dart';
 import '../utils/speed_tracker.dart';
 import '../widgets/common.dart';
+import '../widgets/data_table.dart';
+import '../widgets/glass.dart';
+import '../widgets/records_screen.dart' show Rec, SelectionBar;
 import '../widgets/soft.dart';
+import 'hosts_screen.dart' show ReorderScreen;
 import 'inbound_form_screen.dart';
-import 'users_tab.dart' show SpeedChip;
+import 'inbound_tools.dart';
+import 'server_screens.dart' show saveTextFile;
+import 'user_tools.dart' show UserPickerSheet, runBulk;
 
+const _ib = '/panel/api/inbounds';
+
+/// The panel's inbounds in the shared table, with every action the panel
+/// offers on them. Counters refresh every 5 s while the tab is on screen.
 class InboundsTab extends StatefulWidget {
   const InboundsTab({super.key, required this.api, required this.active});
 
@@ -28,11 +40,17 @@ class _InboundsTabState extends State<InboundsTab> {
   List<InboundInfo>? _list;
   Object? _error;
   bool _started = false;
-  final Set<int> _busy = {};
   final _tracker = SpeedTracker();
   Map<String, Speed> _speeds = {};
   Timer? _timer;
   bool _polling = false;
+  Set<String> _picked = {};
+
+  /// Node id -> name (3.x with nodes).
+  Map<int, String> _nodes = {};
+  List<Rec> _nodeRows = [];
+
+  PanelApi get api => widget.api;
 
   @override
   void initState() {
@@ -57,7 +75,6 @@ class _InboundsTabState extends State<InboundsTab> {
   void _start() {
     _started = true;
     _load();
-    // Live speed: poll traffic counters while this tab is on screen.
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted && widget.active && !_polling && (ModalRoute.of(context)?.isCurrent ?? true)) {
         _load(silent: true);
@@ -68,436 +85,526 @@ class _InboundsTabState extends State<InboundsTab> {
   Future<void> _load({bool silent = false}) async {
     _polling = true;
     try {
-      await widget.api.prepare();
-      final list = await widget.api.inbounds();
-      if (mounted) {
-        setState(() {
-          _list = list;
-          _speeds = _tracker.updateCounters(
-              [for (final ib in list) if (ib.up != null) (_key(ib), ib.up!, ib.down ?? 0)],
-              DateTime.now());
-          _error = null;
-        });
+      await api.prepare();
+      final list = await api.inbounds();
+      if (api.isV3 && !silent) {
+        try {
+          _nodeRows = [for (final r in asList(asMap(await api.get('/panel/api/nodes/overview'))['nodes'])) asMap(r)];
+          _nodes = {for (final r in _nodeRows) if (asInt(r['id']) != null) asInt(r['id'])!: '${r['name']}'};
+        } catch (_) {
+          // Nodes are optional.
+        }
       }
+      if (!mounted) return;
+      final keys = {for (final ib in list) _key(ib)};
+      setState(() {
+        _list = list;
+        _speeds = _tracker.updateCounters(
+            [for (final ib in list) if (ib.up != null) (_key(ib), ib.up!, ib.down ?? 0)],
+            DateTime.now());
+        _picked = _picked.intersection(keys);
+        _error = null;
+      });
     } catch (e) {
-      if (mounted && !silent) setState(() => _error = e);
+      if (!mounted || silent) return;
+      if (_list != null) showSnack(context, '$e', error: true);
+      setState(() => _error = e);
     } finally {
       _polling = false;
     }
   }
 
+  Future<void> _do(Future<void> Function() op, {String? done}) async {
+    if (await runBusy(context, op, done: done)) _load();
+  }
+
+  Future<bool> _sure(String title, String message, {String? action, bool danger = true}) =>
+      confirmDialog(context,
+          title: title,
+          message: message,
+          action: action ?? S.of(context).p('Do it', 'انجام بده'),
+          danger: danger);
+
   Future<void> _openForm([InboundInfo? ib]) async {
     final ok = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => InboundFormScreen(api: widget.api, inboundId: ib?.id)),
+      MaterialPageRoute(builder: (_) => InboundFormScreen(api: api, inboundId: ib?.id)),
     );
     if (ok == true) _load();
   }
 
-  Future<void> _run(int id, Future<void> Function() op) async {
-    final s = S.of(context);
-    setState(() => _busy.add(id));
-    try {
-      await op();
-      if (mounted) showSnack(context, s.t('done'));
-      await _load();
-    } catch (e) {
-      if (mounted) showSnack(context, '$e', error: true);
-    } finally {
-      if (mounted) setState(() => _busy.remove(id));
-    }
+  int? _nodeOf(InboundInfo ib) {
+    final n = asInt(ib.raw['nodeId']);
+    return n == null || n == 0 ? null : n;
   }
 
-  Future<void> _menu(InboundInfo ib, String action) async {
+  // ---- one inbound ----
+
+  Future<void> _clone(InboundInfo ib) async {
     final s = S.of(context);
-    final id = ib.id!;
-    switch (action) {
-      case 'edit':
-        await _openForm(ib);
-      case 'reset':
-        if (await confirmDialog(context,
-            title: s.t('reset_traffic'),
-            message: '${ib.title}\n${s.t('reset_inbound_traffic_q')}',
-            action: s.t('reset_traffic'))) {
-          await _run(id, () => widget.api.resetInboundTraffic(id));
-        }
-      case 'attach_group':
-        await _attachGroup(ib);
-      case 'attach_clients':
-        await _attachClients(ib);
-      case 'delete':
-        if (await confirmDialog(context,
-            title: s.t('delete_inbound_q'),
-            message: '${ib.title}\n${s.t('delete_inbound_msg')}',
-            action: s.t('delete'),
-            danger: true)) {
-          await _run(id, () => widget.api.deleteInbound(id));
-        }
+    int? target = _nodeOf(ib);
+    if (_nodes.isNotEmpty) {
+      final picked = await showGlassSheet<int>(
+        context: context,
+        builder: (ctx) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: Text(s.p('Copy to', 'کپی روی'),
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              ),
+              ListTile(
+                  leading: const Icon(Icons.dns_outlined),
+                  title: Text(s.p('This panel', 'همین پنل')),
+                  onTap: () => Navigator.pop(ctx, 0)),
+              for (final r in _nodeRows)
+                if (r['enable'] != false)
+                  ListTile(
+                    leading: Dot(r['status'] == 'online' ? okColor : badColor),
+                    title: Text('${r['name']}'),
+                    subtitle: r['status'] == 'online' ? null : Text('${r['status'] ?? 'offline'}'),
+                    enabled: r['status'] == 'online',
+                    onTap: () => Navigator.pop(ctx, asInt(r['id'])),
+                  ),
+            ],
+          ),
+        ),
+      );
+      if (picked == null) return;
+      target = picked == 0 ? null : picked;
+    } else if (!await _sure(s.p('Copy "${ib.title}"?', 'از «${ib.title}» کپی ساخته شود؟'),
+        s.p('The copy gets a new port, no users and starts turned off.',
+            'کپی پورت تازه و بدون کاربر می‌گیرد و خاموش شروع می‌شود.'),
+        action: s.p('Copy', 'کپی'),
+        danger: false)) {
+      return;
     }
+    if (!mounted) return;
+    final used = {
+      for (final i in _list ?? const <InboundInfo>[])
+        if (_nodeOf(i) == target && i.port != null) i.port!
+    };
+    await _do(() async {
+      final src = await api.rawInbound(ib.id!);
+      final rnd = math.Random();
+      var port = 10000 + rnd.nextInt(50000);
+      for (var n = 0; n < 50 && used.contains(port); n++) {
+        port = 10000 + rnd.nextInt(50000);
+      }
+      await api.saveInbound({
+        'up': 0,
+        'down': 0,
+        'total': 0,
+        'remark': '${src['remark'] ?? ''} (clone)',
+        'enable': false,
+        'expiryTime': 0,
+        'listen': '',
+        'port': port,
+        'protocol': src['protocol'],
+        'settings': {...asMap(src['settings']), 'clients': []},
+        'streamSettings': src['streamSettings'],
+        'sniffing': src['sniffing'],
+        if (src.containsKey('shareAddrStrategy')) 'shareAddrStrategy': src['shareAddrStrategy'],
+        if (src.containsKey('shareAddr')) 'shareAddr': src['shareAddr'],
+        if (target != null) 'nodeId': target,
+      });
+    }, done: s.p('Copy made, turned off.', 'کپی ساخته شد (خاموش).'));
+  }
+
+  Future<void> _export(InboundInfo ib) async {
+    final s = S.of(context);
+    final text = const JsonEncoder.withIndent('  ').convert(ib.raw);
+    await showActions(context, s.p('Export "${ib.title}"', 'خروجی «${ib.title}»'), [
+      Act(Icons.copy_rounded, s.p('Copy JSON', 'کپی JSON'), () => copyText(context, text)),
+      Act(Icons.save_alt_rounded, s.p('Save as a file', 'ذخیره در فایل'),
+          () => saveTextFile(context, 'inbound-${ib.id}.json', text)),
+    ]);
   }
 
   Future<void> _attach(InboundInfo ib, List<String> emails) async {
     final s = S.of(context);
-    setState(() => _busy.add(ib.id!));
-    try {
-      final n = await widget.api.attachClients(ib.id!, emails);
-      if (mounted) showSnack(context, n == 0 ? s.t('already_all') : s.n('attached_n', n));
-      await _load();
-    } catch (e) {
-      if (mounted) showSnack(context, '$e', error: true);
-    } finally {
-      if (mounted) setState(() => _busy.remove(ib.id));
+    int n = 0;
+    if (await runBusy(context, () async => n = await api.attachClients(ib.id!, emails), quiet: true) &&
+        mounted) {
+      showSnack(context, n == 0 ? s.t('already_all') : s.n('attached_n', n));
+      _load();
     }
   }
 
   Future<void> _attachGroup(InboundInfo ib) async {
     final s = S.of(context);
-    List<String> groups;
-    try {
-      groups = await widget.api.groups();
-    } catch (e) {
-      if (mounted) showSnack(context, '$e', error: true);
+    var groups = <String>[];
+    if (!await runBusy(context, () async => groups = await api.groups(), quiet: true) || !mounted) {
       return;
     }
-    if (!mounted) return;
-    if (groups.isEmpty) {
-      showSnack(context, s.t('no_groups'));
-      return;
-    }
-    final group = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text(s.t('choose_group'), style: Theme.of(ctx).textTheme.titleMedium),
-              ),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final g in groups)
-                      ListTile(
-                        leading: const Icon(Icons.folder_outlined),
-                        title: Text(g),
-                        onTap: () => Navigator.pop(ctx, g),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    if (groups.isEmpty) return showSnack(context, s.t('no_groups'));
+    String? group;
+    await showActions(context, s.t('choose_group'),
+        [for (final g in groups) Act(Icons.folder_outlined, g, () => group = g)]);
     if (group == null || !mounted) return;
-    final ok = await confirmDialog(context,
-        title: s.t('attach_group'),
-        message: '${ib.title}\n${s.n('attach_group_q', group)}',
-        action: s.t('attach'));
-    if (!ok || !mounted) return;
-    try {
-      final emails = await widget.api.groupEmails(group);
-      if (mounted) await _attach(ib, emails);
-    } catch (e) {
-      if (mounted) showSnack(context, '$e', error: true);
+    if (!await _sure(s.t('attach_group'), '${ib.title}\n${s.n('attach_group_q', group!)}',
+            action: s.t('attach'), danger: false) ||
+        !mounted) {
+      return;
+    }
+    var emails = <String>[];
+    if (await runBusy(context, () async => emails = await api.groupEmails(group!), quiet: true) &&
+        mounted) {
+      await _attach(ib, emails);
     }
   }
 
-  Future<void> _attachClients(InboundInfo ib) async {
+  Future<void> _attachUsers(InboundInfo ib) async {
     final s = S.of(context);
-    List<PanelUser> users;
-    try {
-      users = await widget.api.users();
-    } catch (e) {
-      if (mounted) showSnack(context, '$e', error: true);
+    var users = <PanelUser>[];
+    if (!await runBusy(context, () async => users = await api.users(), quiet: true) || !mounted) {
       return;
     }
-    // Only users not already on this inbound.
-    final free = users
-        .where((u) => !asList(u.raw['inboundIds']).map(asInt).contains(ib.id))
-        .toList();
-    if (!mounted) return;
-    if (free.isEmpty) {
-      showSnack(context, s.t('already_all'));
-      return;
-    }
-    final picked = await showModalBottomSheet<List<String>>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => _UserPicker(users: free),
-    );
+    final free =
+        users.where((u) => !asList(u.raw['inboundIds']).map(asInt).contains(ib.id)).toList();
+    if (free.isEmpty) return showSnack(context, s.t('already_all'));
+    final picked =
+        await showGlassSheet<List<String>>(context: context, builder: (_) => UserPickerSheet(users: free));
     if (picked != null && picked.isNotEmpty && mounted) await _attach(ib, picked);
+  }
+
+  void _actions(InboundInfo ib) {
+    final s = S.of(context);
+    final id = ib.id;
+    final manage = api.canManageInbounds && id != null;
+    final v3 = api.isV3;
+    final sp = _speeds[_key(ib)] ?? Speed.zero;
+    final reality = ib.security == 'reality';
+    showActions(
+      context,
+      ib.title,
+      top: Wrap(spacing: 6, runSpacing: 6, children: [
+        Pill(ib.protocol.toUpperCase()),
+        if (ib.port != null) Pill('${s.t('port')} ${ltr('${ib.port}')}'),
+        if ((ib.network ?? '').isNotEmpty) Pill(ib.network!.toUpperCase()),
+        if ((ib.security ?? '').isNotEmpty && ib.security != 'none')
+          Pill(ib.security!.toUpperCase(), color: reality ? Colors.purple : null),
+        if (_nodeOf(ib) != null) Pill(_nodes[_nodeOf(ib)] ?? '#${_nodeOf(ib)}', color: Colors.teal),
+        if (sp.active) Pill('↑ ${fmtSpeed(sp.up)}  ↓ ${fmtSpeed(sp.down)}', color: okColor, ltr: true),
+      ]),
+      [
+        if (manage) ...[
+          Act(Icons.edit_outlined, s.t('edit'), () => _openForm(ib)),
+          Act(ib.enabled ? Icons.toggle_off_outlined : Icons.toggle_on_outlined,
+              ib.enabled ? s.p('Turn off', 'خاموش کن') : s.p('Turn on', 'روشن کن'),
+              () => _do(() => api.setInboundEnabled(id, !ib.enabled))),
+          if (api.canAttachClients && api.acceptsClients(ib)) ...[
+            Act(Icons.person_add_alt_1_outlined, s.t('attach_clients'), () => _attachUsers(ib)),
+            Act(Icons.folder_shared_outlined, s.t('attach_group'), () => _attachGroup(ib)),
+          ],
+          Act(Icons.copy_all_rounded, s.p('Make a copy', 'ساخت کپی'), () => _clone(ib),
+              hint: s.p('New port, no users, turned off', 'پورت تازه، بدون کاربر، خاموش')),
+          Act(Icons.ios_share_rounded, s.p('Export', 'خروجی'), () => _export(ib)),
+          if (v3 && reality)
+            Act(Icons.radar_rounded, s.p('Reality target watch', 'پایش مقصد Reality'),
+                () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => RealityWatchScreen(api: api, only: id)))),
+          if (v3 && _nodes.isNotEmpty)
+            Act(Icons.drive_file_move_outline, s.p('Move to another server', 'انتقال به سرور دیگر'),
+                () async {
+              await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => MoveInboundScreen(
+                          api: api, inbound: ib, nodes: _nodeRows, source: _nodeOf(ib) ?? 0)));
+              _load();
+            }),
+          Act(Icons.restart_alt_rounded, s.t('reset_traffic'), () async {
+            if (await _sure(s.t('reset_traffic'), '${ib.title}\n${s.t('reset_inbound_traffic_q')}',
+                    action: s.t('reset_traffic'), danger: false) &&
+                mounted) {
+              await _do(() => api.resetInboundTraffic(id));
+            }
+          }, hint: s.p('Users’ own counters stay', 'شمارندهٔ کاربران می‌ماند')),
+          if (v3 && (ib.clientCount ?? 0) > 0)
+            Act(Icons.group_remove_outlined, s.p('Delete all its users', 'حذف همهٔ کاربرانش'), () async {
+              if (await _sure(s.p('Delete all ${ib.clientCount} users?', 'همهٔ ${ib.clientCount} کاربر حذف شوند؟'),
+                      s.p('The inbound stays. This cannot be undone.', 'اینباند می‌ماند. برگشت ندارد.')) &&
+                  mounted &&
+                  await runBulk(context, () => api.post('$_ib/$id/delAllClients'), 'deleted')) {
+                _load();
+              }
+            }, danger: true),
+          Act(Icons.delete_outline_rounded, s.t('delete'), () async {
+            if (await _sure(s.t('delete_inbound_q'), '${ib.title}\n${s.t('delete_inbound_msg')}',
+                    action: s.t('delete')) &&
+                mounted) {
+              await _do(() => api.deleteInbound(id));
+            }
+          }, danger: true),
+        ] else
+          Act(Icons.info_outline_rounded, s.p('This panel lets you only view inbounds.', 'این پنل فقط دیدن اینباندها را اجازه می‌دهد.'),
+              () {}),
+      ],
+    );
+  }
+
+  // ---- page and bulk ----
+
+  Future<void> _import() async {
+    final s = S.of(context);
+    final text = await askText(context, s.p('Import an inbound', 'وارد کردن اینباند'),
+        hint: '{ "remark": … }', multiline: true, action: s.p('Import', 'وارد کن'));
+    if (text == null || text.isEmpty || !mounted) return;
+    try {
+      jsonDecode(text);
+    } catch (_) {
+      return showSnack(context, s.p('This is not valid JSON.', 'این JSON معتبر نیست.'), error: true);
+    }
+    await _do(() => api.post('$_ib/import', form: {'data': text}));
+  }
+
+  Future<void> _allLinks() async {
+    final s = S.of(context);
+    var links = <String>[];
+    if (!await runBusy(context,
+            () async => links = [for (final l in asList(await api.get('$_ib/allLinks'))) '$l'],
+            quiet: true) ||
+        !mounted) {
+      return;
+    }
+    if (links.isEmpty) return showSnack(context, s.p('No links.', 'لینکی نیست.'));
+    final all = links.join('\n');
+    await showActions(context, s.p('${links.length} links', '${links.length} لینک'), [
+      Act(Icons.copy_rounded, s.p('Copy all', 'کپی همه'), () => copyText(context, all)),
+      Act(Icons.save_alt_rounded, s.p('Save as a file', 'ذخیره در فایل'),
+          () => saveTextFile(context, 'links.txt', all)),
+    ]);
+  }
+
+  Future<void> _subOrder() async {
+    final s = S.of(context);
+    final list = [...?_list?.where((i) => i.id != null)]..sort((a, b) =>
+        (asInt(a.raw['subSortIndex']) ?? 0).compareTo(asInt(b.raw['subSortIndex']) ?? 0));
+    final ids = await Navigator.push<List<String>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ReorderScreen(
+          title: s.p('Order in subscriptions', 'ترتیب در اشتراک'),
+          items: [for (final i in list) ('${i.id}', i.title)],
+        ),
+      ),
+    );
+    if (ids == null || !mounted) return;
+    await _do(() async {
+      for (final (n, id) in ids.indexed) {
+        final cur = list.firstWhere((i) => '${i.id}' == id);
+        if (asInt(cur.raw['subSortIndex']) != n + 1) {
+          await api.post('$_ib/$id/subSortIndex', json: {'subSortIndex': n + 1});
+        }
+      }
+    });
+  }
+
+  void _menu() {
+    final s = S.of(context);
+    final v3 = api.isV3;
+    showActions(context, s.t('inbounds'), [
+      if (api.canManageInbounds) Act(Icons.add_rounded, s.t('add_inbound'), () => _openForm()),
+      if (v3) ...[
+        Act(Icons.file_download_outlined, s.p('Import an inbound', 'وارد کردن اینباند'), _import,
+            hint: s.p('From exported JSON', 'از JSON خروجی گرفته‌شده')),
+        Act(Icons.link_rounded, s.p('All links', 'همهٔ لینک‌ها'), _allLinks,
+            hint: s.p('Every user of every inbound', 'همهٔ کاربران همهٔ اینباندها')),
+        Act(Icons.low_priority_rounded, s.p('Order in subscriptions', 'ترتیب در اشتراک'), _subOrder),
+        Act(Icons.radar_rounded, s.p('Reality target watch', 'پایش مقصد Reality'),
+            () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => RealityWatchScreen(api: api)))),
+        Act(Icons.travel_explore_rounded, s.p('Find Reality targets', 'یافتن مقصد Reality'),
+            () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => RealityScanScreen(api: api)))),
+        Act(Icons.restart_alt_rounded, s.p('Reset all inbounds’ traffic', 'صفر کردن مصرف همهٔ اینباندها'),
+            () async {
+          if (await _sure(s.p('Reset all inbounds’ traffic?', 'مصرف همهٔ اینباندها صفر شود؟'),
+                  s.p('The history is lost.', 'سابقه از بین می‌رود.')) &&
+              mounted) {
+            await _do(() => api.post('$_ib/resetAllTraffics'));
+          }
+        }, danger: true),
+      ],
+    ]);
+  }
+
+  void _bulk(List<InboundInfo> sel) {
+    final s = S.of(context);
+    final ids = [for (final i in sel) i.id!];
+    void clear() => setState(() => _picked = {});
+    Future<void> each(Future<void> Function(int id) op) async {
+      await _do(() async {
+        for (final id in ids) {
+          await op(id);
+        }
+      });
+      clear();
+    }
+
+    showActions(context, s.p('${sel.length} inbounds', '${sel.length} اینباند'), [
+      Act(Icons.toggle_on_outlined, s.p('Turn on', 'روشن کن'),
+          () => each((id) => api.setInboundEnabled(id, true))),
+      Act(Icons.toggle_off_outlined, s.p('Turn off', 'خاموش کن'),
+          () => each((id) => api.setInboundEnabled(id, false))),
+      Act(Icons.restart_alt_rounded, s.t('reset_traffic'), () => each(api.resetInboundTraffic)),
+      Act(Icons.delete_outline_rounded, s.t('delete'), () async {
+        if (!await _sure(s.p('Delete ${ids.length} inbounds?', '${ids.length} اینباند حذف شود؟'),
+                s.t('delete_inbound_msg'),
+                action: s.t('delete')) ||
+            !mounted) {
+          return;
+        }
+        if (api.isV3) {
+          if (await runBulk(context, () => api.post('$_ib/bulkDel', json: {'ids': ids}), 'deleted')) {
+            clear();
+            _load();
+          }
+        } else {
+          await each(api.deleteInbound);
+        }
+      }, danger: true),
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
     final list = _list;
-    final manage = widget.api.canManageInbounds;
-    Widget body;
-    if (list == null) {
-      body = _error != null
-          ? ErrorView(
-              message: '$_error',
-              onRetry: () {
-                setState(() => _error = null);
-                _load();
-              })
-          : const Center(child: CircularProgressIndicator());
-    } else {
-      body = RefreshIndicator(
-        onRefresh: _load,
-        child: list.isEmpty
-            ? ListView(children: [
-                SizedBox(
-                    height: 300,
-                    child: EmptyView(icon: Icons.lan_outlined, title: s.t('no_inbounds_list'))),
-              ])
-            : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-                itemCount: list.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 14),
-                itemBuilder: (_, i) {
-                  final ib = list[i];
-                  return _InboundCard(
-                    inbound: ib,
-                    speed: _speeds[_key(ib)] ?? Speed.zero,
-                    busy: _busy.contains(ib.id),
-                    manage: manage && ib.id != null,
-                    onTap: manage && ib.id != null ? () => _openForm(ib) : null,
-                    onToggle: (v) => _run(ib.id!, () => widget.api.setInboundEnabled(ib.id!, v)),
-                    onMenu: (a) => _menu(ib, a),
-                    canAttach: widget.api.canAttachClients && widget.api.acceptsClients(ib),
-                  );
-                },
-              ),
-      );
-    }
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      floatingActionButton: manage
-          ? FloatingActionButton.extended(
-              onPressed: () => _openForm(),
-              icon: const Icon(Icons.add),
-              label: Text(s.t('add_inbound')),
-            )
-          : null,
-      body: body,
+    final manage = api.canManageInbounds;
+    final down = _speeds.values.fold<double>(0, (a, v) => a + v.down);
+    final up = _speeds.values.fold<double>(0, (a, v) => a + v.up);
+    final header = PageHeader(
+      title: s.t('inbounds'),
+      subtitle: list == null
+          ? null
+          : '${s.p('${list.length} inbounds', '${list.length} اینباند')}'
+              '${up + down > 0 ? ' · ${ltr('↑ ${fmtSpeed(up)}  ↓ ${fmtSpeed(down)}')}' : ''}',
+      actions: [
+        if (manage || api.isV3)
+          GlassIconButton(
+              tooltip: s.p('More', 'بیشتر'), icon: Icons.more_horiz_rounded, onPressed: _menu),
+        if (manage)
+          GlassIconButton(
+              tooltip: s.t('add_inbound'),
+              icon: Icons.add_rounded,
+              color: Theme.of(context).colorScheme.primary,
+              onPressed: () => _openForm()),
+      ],
     );
-  }
-}
-
-class _InboundCard extends StatelessWidget {
-  const _InboundCard({
-    required this.inbound,
-    this.speed = Speed.zero,
-    required this.busy,
-    required this.manage,
-    required this.onTap,
-    required this.onToggle,
-    required this.onMenu,
-    this.canAttach = false,
-  });
-
-  final bool canAttach;
-
-  final InboundInfo inbound;
-  final Speed speed;
-  final bool busy;
-  final bool manage;
-  final VoidCallback? onTap;
-  final ValueChanged<bool> onToggle;
-  final ValueChanged<String> onMenu;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    final theme = Theme.of(context);
-    final soft = SoftColors.of(context);
-    final ib = inbound;
-    final used = (ib.up ?? 0) + (ib.down ?? 0);
-    final tags = <String>[
-      if (ib.port != null) '${s.t('port')} ${ltr('${ib.port}')}',
-      if ((ib.network ?? '').isNotEmpty) ib.network!.toUpperCase(),
-      if ((ib.security ?? '').isNotEmpty && ib.security != 'none') ib.security!.toUpperCase(),
-      if (ib.up != null)
-        ltr((ib.total ?? 0) > 0 ? '${fmtBytes(used)} / ${fmtBytes(ib.total)}' : fmtBytes(used)),
-      if (ib.clientCount != null) '${ltr('${ib.clientCount}')} ${s.t('clients')}',
-    ];
-    return SoftBox(
-      radius: 22,
-      depth: 5,
-      padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 4, 12),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    if (list == null) {
+      return Column(children: [
+        header,
+        Expanded(
+          child: _error != null
+              ? ErrorView(
+                  message: '$_error',
+                  onRetry: () {
+                    setState(() => _error = null);
+                    _load();
+                  })
+              : const Center(child: CircularProgressIndicator()),
+        ),
+      ]);
+    }
+    return Stack(
+      children: [
+        RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            padding: EdgeInsets.only(bottom: pagePad(context).bottom + (_picked.isEmpty ? 0 : 70)),
             children: [
-              IconBadge(
-                icon: Icons.hub_outlined,
-                size: 40,
-                color: ib.enabled ? null : soft.muted,
+              header,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _table(s, list, manage),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(ib.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
-                    Text(
-                      ib.protocol.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(color: soft.muted),
-                    ),
-                  ],
-                ),
-              ),
-              if (busy)
-                const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-                )
-              else if (manage) ...[
-                Switch(value: ib.enabled, onChanged: onToggle),
-                PopupMenuButton<String>(
-                  onSelected: onMenu,
-                  itemBuilder: (_) => [
-                    PopupMenuItem(value: 'edit', child: Text(s.t('edit'))),
-                    if (canAttach) ...[
-                      PopupMenuItem(value: 'attach_group', child: Text(s.t('attach_group'))),
-                      PopupMenuItem(value: 'attach_clients', child: Text(s.t('attach_clients'))),
-                    ],
-                    PopupMenuItem(value: 'reset', child: Text(s.t('reset_traffic'))),
-                    PopupMenuItem(
-                        value: 'delete',
-                        child: Text(s.t('delete'), style: const TextStyle(color: badColor))),
-                  ],
-                ),
-              ] else
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Icon(ib.enabled ? Icons.check_circle : Icons.pause_circle,
-                      color: ib.enabled ? okColor : Colors.grey),
-                ),
             ],
           ),
-          if (speed.active) ...[
-            const SizedBox(height: 8),
-            SpeedChip(speed: speed),
-          ],
-          if (tags.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 10),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [for (final tag in tags) _Tag(tag)],
-              ),
+        ),
+        if (_picked.isNotEmpty)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: SelectionBar(
+              count: _picked.length,
+              onClear: () => setState(() => _picked = {}),
+              onActions: () => _bulk([for (final i in list) if (_picked.contains(_key(i))) i]),
             ),
-          ],
-        ],
-      ),
+          ),
+      ],
     );
   }
-}
 
-class _Tag extends StatelessWidget {
-  const _Tag(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(text, style: Theme.of(context).textTheme.labelSmall),
-      );
-}
-
-
-/// Multi-select sheet of users with search.
-class _UserPicker extends StatefulWidget {
-  const _UserPicker({required this.users});
-
-  final List<PanelUser> users;
-
-  @override
-  State<_UserPicker> createState() => _UserPickerState();
-}
-
-class _UserPickerState extends State<_UserPicker> {
-  final _sel = <String>{};
-  String _q = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    final list = widget.users
-        .where((u) => _q.isEmpty || u.name.toLowerCase().contains(_q))
-        .toList();
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.75,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: TextField(
-                decoration: InputDecoration(
-                  isDense: true,
-                  prefixIcon: const Icon(Icons.search),
-                  hintText: s.t('search_users'),
-                ),
-                onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
-              ),
-            ),
-            Expanded(
-              child: ListView.builder(
-                itemCount: list.length,
-                itemBuilder: (_, i) {
-                  final u = list[i];
-                  return CheckboxListTile(
-                    value: _sel.contains(u.name),
-                    title: Text(u.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(s.status(u.status),
-                        style: TextStyle(color: statusColor(u.status))),
-                    onChanged: (v) =>
-                        setState(() => v == true ? _sel.add(u.name) : _sel.remove(u.name)),
-                  );
-                },
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: FilledButton.icon(
-                onPressed: _sel.isEmpty ? null : () => Navigator.pop(context, _sel.toList()),
-                icon: const Icon(Icons.link_rounded),
-                label: Text('${s.t('attach')} (${ltr('${_sel.length}')})'),
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-              ),
-            ),
-          ],
-        ),
-      ),
+  Widget _table(S s, List<InboundInfo> list, bool manage) {
+    final g = SoftColors.of(context);
+    int used(InboundInfo i) => (i.up ?? 0) + (i.down ?? 0);
+    bool depleted(InboundInfo i) => (i.total ?? 0) > 0 && used(i) >= i.total!;
+    bool expired(InboundInfo i) => i.expiry != null && i.expiry!.isBefore(DateTime.now());
+    final protocols = {for (final i in list) i.protocol}.toList()..sort();
+    return GlassTable<InboundInfo>(
+      rows: list,
+      id: _key,
+      search: (i) => '${i.title} ${i.tag} ${i.protocol} ${i.port ?? ''} ${i.network ?? ''} '
+          '${i.security ?? ''} ${_nodes[_nodeOf(i)] ?? ''}',
+      emptyIcon: Icons.lan_outlined,
+      emptyTitle: s.t('no_inbounds_list'),
+      onTap: _actions,
+      selected: manage ? _picked : null,
+      onSelect: manage ? (v) => setState(() => _picked = v) : null,
+      dim: (i) => !i.enabled,
+      total: (l) =>
+          '${s.p('used', 'مصرف')} ${fmtBytes(l.fold<int>(0, (a, i) => a + used(i)), decimals: 1)}',
+      filters: [
+        TFilter('on', s.p('On', 'روشن'), (i) => i.enabled, color: okColor),
+        TFilter('off', s.p('Off', 'خاموش'), (i) => !i.enabled, color: g.muted),
+        TFilter('reality', 'Reality', (i) => i.security == 'reality', color: Colors.purple),
+        TFilter('ended', s.p('Ended', 'تمام‌شده'), (i) => depleted(i) || expired(i), color: badColor),
+        if (protocols.length > 1)
+          for (final p in protocols) TFilter('p:$p', p.toUpperCase(), (i) => i.protocol == p),
+        if (_nodes.isNotEmpty) ...[
+          TFilter('local', s.p('This server', 'همین سرور'), (i) => _nodeOf(i) == null),
+          for (final e in _nodes.entries) TFilter('n:${e.key}', e.value, (i) => _nodeOf(i) == e.key),
+        ],
+      ],
+      cols: [
+        TCol(s.p('Inbound', 'اینباند'), (c, i) {
+          final sp = _speeds[_key(i)] ?? Speed.zero;
+          final bits = [
+            i.protocol.toUpperCase(),
+            if ((i.network ?? '').isNotEmpty) i.network!,
+            if ((i.security ?? '').isNotEmpty && i.security != 'none') i.security!,
+          ].join(' · ');
+          return Cell2(i.title,
+              bottom: sp.active ? ltr('↓ ${fmtSpeed(sp.down)}  ↑ ${fmtSpeed(sp.up)}') : bits,
+              color: sp.active ? okColor : null,
+              leading: Dot(i.enabled ? (sp.active ? okColor : okColor.withValues(alpha: 0.55)) : g.muted,
+                  glow: sp.active));
+        }, sort: (i) => i.title.toLowerCase(), flex: 5),
+        TCol(s.t('port'), (c, i) => Text(ltr('${i.port ?? '-'}')), sort: (i) => i.port, flex: 2),
+        TCol(s.t('users'), (c, i) => Text(ltr('${i.clientCount ?? '-'}')),
+            sort: (i) => i.clientCount ?? 0, flex: 2),
+        if (_nodes.isNotEmpty)
+          TCol(s.p('Server', 'سرور'),
+              (c, i) => Text(_nodes[_nodeOf(i)] ?? s.p('This one', 'همین'),
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              sort: (i) => _nodes[_nodeOf(i)] ?? '',
+              flex: 3,
+              wide: true),
+        TCol(s.p('Expiry', 'انقضا'),
+            (c, i) => Text(i.expiry == null ? '∞' : fmtDate(i.expiry),
+                style: TextStyle(fontSize: 12, color: expired(i) ? badColor : null)),
+            sort: (i) => i.expiry,
+            flex: 3,
+            wide: true),
+        TCol(s.p('Usage', 'مصرف'), (c, i) => UsageCell(used: used(i), total: i.total ?? 0),
+            sort: used, flex: 4),
+      ],
     );
   }
 }

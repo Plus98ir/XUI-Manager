@@ -11,6 +11,8 @@ import '../utils/random.dart';
 import '../widgets/common.dart';
 import '../widgets/form_section.dart';
 import '../widgets/inbound_picker.dart';
+import '../widgets/map_form.dart';
+import 'user_tools.dart' show renewalFields;
 
 const _trafficResets = ['never', 'hourly', 'daily', 'weekly', 'monthly'];
 const _flows = ['', 'xtls-rprx-vision', 'xtls-rprx-vision-udp443'];
@@ -18,10 +20,13 @@ const _vmessSecurity = ['auto', 'aes-128-gcm', 'chacha20-poly1305', 'none', 'zer
 
 /// Create / edit a user with every field the panel's own form offers.
 class UserFormScreen extends StatefulWidget {
-  const UserFormScreen({super.key, required this.api, this.user});
+  const UserFormScreen({super.key, required this.api, this.user, this.template});
 
   final PanelApi api;
   final PanelUser? user;
+
+  /// New user with the plan of this one (its own name and keys).
+  final PanelUser? template;
 
   @override
   State<UserFormScreen> createState() => _UserFormScreenState();
@@ -49,7 +54,18 @@ class _UserFormScreenState extends State<UserFormScreen> {
   UserFormKind get _kind => widget.api.userFormKind;
   bool get _mz => _kind == UserFormKind.marzban;
   bool get _v3 => _kind == UserFormKind.xuiV3;
-  Map<String, dynamic> get _raw => widget.user?.raw ?? const {};
+  /// The user as the panel has it now (the list may be a few seconds old).
+  PanelUser? _fresh;
+  Map<String, dynamic> get _raw => (_fresh ?? widget.user)?.raw ?? const {};
+
+  /// Plan fields come from here: the edited user or the one being copied.
+  Map<String, dynamic> get _plan => widget.template?.raw ?? _raw;
+  String _planInt(String k) => '${asInt(_plan[k]) ?? 0}';
+  final _accordion = GlobalKey<FormAccordionState>();
+
+  /// 3.x fields that only some protocols need, edited as a map.
+  final FMap _x = {};
+  List<(int, int, String)> _hosts = const []; // (id, inbound, name)
 
   TextEditingController _ctl(String key, [String initial = '']) =>
       _c.putIfAbsent(key, () => TextEditingController(text: initial));
@@ -60,8 +76,8 @@ class _UserFormScreenState extends State<UserFormScreen> {
   @override
   void initState() {
     super.initState();
-    final u = widget.user;
-    _ctl('name', u?.name ?? randomUserName());
+    final u = widget.user ?? widget.template;
+    _ctl('name', widget.user?.name ?? randomUserName());
     _ctl('gb', u == null ? '0' : bytesToGbText(u.total));
     String days;
     if (u == null) {
@@ -97,6 +113,14 @@ class _UserFormScreenState extends State<UserFormScreen> {
     setState(() => _loadError = null);
     try {
       await widget.api.prepare();
+      final edited = widget.user;
+      if (edited != null) {
+        try {
+          _fresh = await widget.api.refreshUser(edited);
+        } catch (_) {
+          // Fall back to the list's copy.
+        }
+      }
       List<InboundInfo> list = [];
       if (!_isEdit || _v3) {
         list = await widget.api.inbounds();
@@ -110,13 +134,45 @@ class _UserFormScreenState extends State<UserFormScreen> {
           // The group field still accepts free text.
         }
       }
+      var hosts = const <(int, int, String)>[];
+      if (_v3 && widget.api.isV3) {
+        try {
+          hosts = [
+            for (final h in asList(await widget.api.get('/panel/api/hosts/raw')).map(asMap))
+              (
+                asInt(h['id']) ?? 0,
+                asInt(h['inboundId']) ?? 0,
+                [h['remark'], h['address']].where((e) => '${e ?? ''}'.isNotEmpty).join(' · ')
+              ),
+          ];
+        } catch (_) {
+          // Host rules are optional.
+        }
+      }
       if (!mounted) return;
       final u = widget.user;
       setState(() {
+        _hosts = hosts;
+        final ips = _raw['allowedIPs'];
+        _x
+          ..clear()
+          ..addAll({
+            for (final k in const [
+              'auth', 'privateKey', 'publicKey', 'preSharedKey', 'forwardedPorts', 'secret', 'adTag', //
+            ])
+              k: _rawStr(k),
+            if (u == null) 'auth': randomString(16),
+            'allowedIPs': ips is List ? ips.join(', ') : _rawStr('allowedIPs'),
+            'keepAlive': _rawStr('keepAlive'),
+            'wgDeviceLimit': asInt(_raw['wgDeviceLimit']) ?? 0,
+            'resetWeekday': asInt(_plan['resetWeekday']) ?? 0,
+            'reverseTag': asStr(asMap(_raw['reverse'])['tag']) ?? '',
+            'clientHostRuleIds': [...asList(_raw['clientHostRuleIds'])],
+          });
         _inbounds = list;
         _groups = groups;
-        if (u != null && _v3) {
-          _inboundIds = asList(_raw['inboundIds']).map(asInt).whereType<int>().toSet();
+        if ((u ?? widget.template) != null && _v3) {
+          _inboundIds = asList(_plan['inboundIds']).map(asInt).whereType<int>().toSet();
         } else if (_inboundIds.isEmpty && list.isNotEmpty && !_mz) {
           _inboundIds = {list.first.id!};
         }
@@ -125,16 +181,17 @@ class _UserFormScreenState extends State<UserFormScreen> {
         _ctl('uuid', u != null ? (_rawStr('uuid').isNotEmpty ? _rawStr('uuid') : _rawStr('id')) : uuidV4());
         _ctl('password', u != null ? _rawStr('password') : randomString(16));
         _ctl('subId', u != null ? _rawStr('subId') : randomString(16));
-        _ctl('limitHwid', u != null ? _rawInt('limitHwid') : '0');
+        _ctl('limitHwid', _planInt('limitHwid'));
         _ctl('tgId', u != null ? _rawInt('tgId') : '0');
-        _ctl('group', _rawStr('group'));
-        _ctl('reset', u != null ? _rawInt('reset') : '0');
-        _ctl('resetDay', u != null ? _rawInt('resetDay') : '0');
-        _ctl('resetMax', u != null ? _rawInt('resetMax') : '0');
-        _ctl('trafficResetDay', u != null && (asInt(_raw['trafficResetDay']) ?? 0) > 0 ? _rawInt('trafficResetDay') : '1');
-        _flow = _flows.contains(_rawStr('flow')) ? _rawStr('flow') : '';
+        _ctl('group', asStr(_plan['group']) ?? '');
+        _ctl('reset', _planInt('reset'));
+        _ctl('resetDay', _planInt('resetDay'));
+        _ctl('resetMax', _planInt('resetMax'));
+        _ctl('trafficResetDay', (asInt(_plan['trafficResetDay']) ?? 0) > 0 ? _planInt('trafficResetDay') : '1');
+        _flow = _flows.contains('${_plan['flow']}') ? '${_plan['flow']}' : '';
         _vmessSec = _vmessSecurity.contains(_rawStr('security')) ? _rawStr('security') : 'auto';
-        _trafficReset = _trafficResets.contains(_rawStr('trafficReset')) ? _rawStr('trafficReset') : 'never';
+        _trafficReset =
+            _trafficResets.contains('${_plan['trafficReset']}') ? '${_plan['trafficReset']}' : 'never';
         _ready = true;
       });
     } catch (e) {
@@ -169,7 +226,12 @@ class _UserFormScreenState extends State<UserFormScreen> {
 
   Future<void> _save() async {
     final s = S.of(context);
-    if (!_form.currentState!.validate()) return;
+    if (!_form.currentState!.validate()) {
+      // Closed sections hide their errors; the required ones are in Basic.
+      _accordion.currentState?.open(s.t('section_basic'));
+      showSnack(context, s.t('form_has_errors'), error: true);
+      return;
+    }
     if (!_mz && (!_isEdit || _v3) && _inboundIds.isEmpty) {
       showSnack(context, s.t('select_inbounds'), error: true);
       return;
@@ -217,7 +279,43 @@ class _UserFormScreenState extends State<UserFormScreen> {
           'resetMax': _int('resetMax'),
           'trafficReset': _trafficReset,
           'trafficResetDay': _int('trafficResetDay') == 0 ? 1 : _int('trafficResetDay'),
+          'resetWeekday': asInt(_x['resetWeekday']) ?? 0,
+          'clientHostRuleIds': [...asList(_x['clientHostRuleIds'])],
         });
+        // Only what this user's protocols use: the panel makes the rest.
+        void put(String k, [Object? v]) {
+          final value = v ?? '${_x[k] ?? ''}'.trim();
+          if (value != '' || (_rawStr(k).isNotEmpty && _isEdit)) extra[k] = value;
+        }
+
+        if (protos.contains('hysteria') || protos.contains('tuic')) put('auth');
+        if (protos.contains('vless')) {
+          final tag = '${_x['reverseTag'] ?? ''}'.trim();
+          if (tag.isNotEmpty) {
+            extra['reverse'] = {...asMap(_raw['reverse']), 'tag': tag};
+          } else if (_isEdit) {
+            extra['reverse'] = null;
+          }
+        }
+        if (_tunnel(protos)) {
+          for (final k in const ['privateKey', 'publicKey', 'preSharedKey']) {
+            put(k);
+          }
+          final ips = '${_x['allowedIPs'] ?? ''}'
+              .split(',')
+              .map((e) => e.trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
+          if (ips.isNotEmpty) extra['allowedIPs'] = ips;
+          final ka = '${_x['keepAlive'] ?? ''}'.trim();
+          if (ka.isNotEmpty) extra['keepAlive'] = int.tryParse(ka) ?? ka;
+          extra['wgDeviceLimit'] = asInt(_x['wgDeviceLimit']) ?? 0;
+          if (protos.contains('amneziawg')) put('forwardedPorts');
+        }
+        if (protos.contains('mtproto')) {
+          put('secret');
+          put('adTag');
+        }
       }
     }
     final draft = UserDraft(
@@ -249,6 +347,44 @@ class _UserFormScreenState extends State<UserFormScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  static bool _tunnel(Set<String> p) =>
+      p.contains('wireguard') || p.contains('amneziawg') || p.contains('masque');
+
+  /// Fields of [_x] for the picked protocols.
+  List<FF> _protocolFields(Set<String> p) {
+    Future<String?> key(BuildContext _, FMap __) async => randomWireguardKey();
+    return [
+      if (p.contains('hysteria') || p.contains('tuic'))
+        FF('auth', 'Hysteria / TUIC password', 'رمز Hysteria / TUIC',
+            suffix: (Icons.autorenew_rounded, (_, __) async => randomString(16))),
+      if (_tunnel(p)) ...[
+        const FF('note', 'Leave a key empty and the panel makes it.',
+            'کلید را خالی بگذارید تا پنل خودش بسازد.',
+            kind: FK.note),
+        FF('privateKey', 'Private key', 'کلید خصوصی',
+            suffix: (Icons.autorenew_rounded, key),
+            onChanged: (m) => m['publicKey'] = ''),
+        const FF('publicKey', 'Public key', 'کلید عمومی'),
+        const FF('preSharedKey', 'Pre-shared key', 'کلید مشترک'),
+        const FF('allowedIPs', 'Addresses (Allowed IPs)', 'آدرس‌ها (Allowed IPs)',
+            hint: '10.0.0.2/32'),
+        const FF('keepAlive', 'Keep alive (seconds)', 'Keep alive (ثانیه)', hint: '25'),
+        const FF('wgDeviceLimit', 'WireGuard device limit', 'سقف دستگاه WireGuard',
+            kind: FK.number, help: ('0 = unlimited', '۰ = نامحدود')),
+        if (p.contains('amneziawg'))
+          const FF('forwardedPorts', 'Forwarded ports', 'پورت‌های هدایت‌شده',
+              hint: '80,443,8000-8100'),
+      ],
+      if (p.contains('mtproto')) ...const [
+        FF('secret', 'MTProto secret', 'سکرت MTProto',
+            help: ('Empty = made by the panel', 'خالی = پنل می‌سازد')),
+        FF('adTag', 'MTProto ad tag', 'تگ تبلیغ MTProto'),
+      ],
+      if (p.contains('vless'))
+        const FF('reverseTag', 'Reverse proxy tag', 'تگ پراکسی معکوس'),
+    ];
   }
 
   // ------------------------------------------------------------------ widgets
@@ -368,6 +504,13 @@ class _UserFormScreenState extends State<UserFormScreen> {
     final protos = _selectedProtocols;
     final showInbounds = !_mz && (!_isEdit || _v3);
     const gap = SizedBox(height: 14);
+    return FormAccordion(
+      key: _accordion,
+      child: _fieldList(s, protos, showInbounds, gap),
+    );
+  }
+
+  Widget _fieldList(S s, Set<String> protos, bool showInbounds, SizedBox gap) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
@@ -478,6 +621,8 @@ class _UserFormScreenState extends State<UserFormScreen> {
               _num('reset', s.t('renew_days'), helper: s.t('renew_days_help')),
               if (_v3) ...[
                 gap,
+                MapFields(map: _x, fields: [renewalFields[2]]),
+                gap,
                 _pair(_num('resetDay', s.t('renew_on_day'), helper: '0-31'),
                     _num('resetMax', s.t('renew_max'), helper: s.t('zero_unlimited'))),
                 gap,
@@ -502,6 +647,23 @@ class _UserFormScreenState extends State<UserFormScreen> {
               _groupField(s),
               gap,
               _num('tgId', s.t('telegram_id')),
+              if (_hosts.any((h) => _inboundIds.contains(h.$2))) ...[
+                gap,
+                MapFields(
+                  key: ValueKey('hosts${_inboundIds.length}'),
+                  map: _x,
+                  fields: [
+                    FF('clientHostRuleIds', 'Only these hosts', 'فقط این هاست‌ها',
+                        kind: FK.multi,
+                        options: [
+                          for (final h in _hosts)
+                            if (_inboundIds.contains(h.$2)) h.$1,
+                        ],
+                        optionLabel: (s, v) =>
+                            _hosts.where((h) => h.$1 == v).firstOrNull?.$3 ?? '#$v'),
+                  ],
+                ),
+              ],
             ],
           ],
         ),
@@ -530,6 +692,11 @@ class _UserFormScreenState extends State<UserFormScreen> {
                 gap,
                 _dropdown<String>(s.t('vmess_security'), _vmessSec, _vmessSecurity, (v) => v,
                     (v) => _vmessSec = v),
+              ],
+              if (_v3 && _protocolFields(protos).isNotEmpty) ...[
+                gap,
+                MapFields(
+                    key: ValueKey(protos.join()), map: _x, fields: _protocolFields(protos)),
               ],
             ],
           ),

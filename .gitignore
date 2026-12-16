@@ -31,3 +31,6 @@ key.properties
 /test/goldens/
 /test/failures/
 flutter_*.log
+
+# Secrets
+/private/

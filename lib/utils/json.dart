@@ -30,3 +30,6 @@ Map<String, dynamic> asMap(dynamic v) {
 }
 
 List<dynamic> asList(dynamic v) => v is List ? v : const [];
+
+/// Editable copy of a JSON map; nested maps and lists are copied too.
+Map<String, dynamic> deepCopy(Map<String, dynamic> m) => asMap(jsonDecode(jsonEncode(m)));

@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../api/http.dart';
 import '../api/panel_api.dart';
 import '../l10n.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
+import '../utils/totp.dart';
 import '../widgets/common.dart';
+import '../widgets/glass.dart';
 
 class PanelFormScreen extends StatefulWidget {
   const PanelFormScreen({super.key, this.panel});
@@ -19,7 +22,7 @@ class PanelFormScreen extends StatefulWidget {
 class _PanelFormScreenState extends State<PanelFormScreen> {
   final _form = GlobalKey<FormState>();
   late PanelType _type;
-  late final TextEditingController _name, _url, _user, _pass, _token;
+  late final TextEditingController _name, _url, _user, _pass, _token, _totp;
   bool _insecure = false;
   bool _openWeb = false;
   bool _obscure = true;
@@ -35,13 +38,14 @@ class _PanelFormScreenState extends State<PanelFormScreen> {
     _user = TextEditingController(text: p?.username ?? '');
     _pass = TextEditingController(text: p?.password ?? '');
     _token = TextEditingController(text: p?.token ?? '');
+    _totp = TextEditingController(text: p?.totpSecret ?? '');
     _insecure = p?.allowInsecure ?? false;
     _openWeb = p?.openWeb ?? false;
   }
 
   @override
   void dispose() {
-    for (final c in [_name, _url, _user, _pass, _token]) {
+    for (final c in [_name, _url, _user, _pass, _token, _totp]) {
       c.dispose();
     }
     super.dispose();
@@ -61,6 +65,7 @@ class _PanelFormScreenState extends State<PanelFormScreen> {
       token: _type != PanelType.alireza ? _token.text.trim() : '',
       allowInsecure: _insecure,
       openWeb: _openWeb,
+      totpSecret: _type == PanelType.threeXui ? _totp.text.replaceAll(' ', '').toUpperCase() : '',
     );
   }
 
@@ -70,7 +75,14 @@ class _PanelFormScreenState extends State<PanelFormScreen> {
     setState(() => _testing = true);
     final api = PanelApi.create(_build());
     try {
-      await api.login();
+      try {
+        await api.login();
+      } on TwoFactorRequired {
+        if (!mounted) return;
+        final code = await askTwoFactorCode(context);
+        if (code == null) return;
+        await api.loginWithCode(code);
+      }
       final st = await api.status();
       if (!mounted) return;
       final ver = st.coreVersion != null ? ' · Xray ${st.coreVersion}' : '';
@@ -185,6 +197,26 @@ class _PanelFormScreenState extends State<PanelFormScreen> {
                   helperText: s.t('token_help'),
                   helperMaxLines: 2,
                   prefixIcon: const Icon(Icons.key_outlined),
+                ),
+              ),
+            ],
+            if (_type == PanelType.threeXui) ...[
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _totp,
+                textDirection: TextDirection.ltr,
+                autocorrect: false,
+                obscureText: _obscure,
+                validator: (v) => (v ?? '').trim().isEmpty || totpCode(v!) != null
+                    ? null
+                    : s.p('Not a valid Base32 secret', 'کلید Base32 معتبر نیست'),
+                decoration: InputDecoration(
+                  labelText: s.p('2FA secret (optional)', 'کلید ورود دومرحله‌ای (اختیاری)'),
+                  helperText: s.p(
+                      'Only if the panel has two-factor sign-in. Empty = the app asks for the 6-digit code.',
+                      'فقط اگر ورود دومرحله‌ای پنل روشن است. خالی = برنامه هر بار کد ۶ رقمی را می‌پرسد.'),
+                  helperMaxLines: 3,
+                  prefixIcon: const Icon(Icons.phonelink_lock_outlined),
                 ),
               ),
             ],

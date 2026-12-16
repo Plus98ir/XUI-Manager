@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xui_manager/main.dart';
 import 'package:xui_manager/models/models.dart';
+import 'package:xui_manager/screens/more_tab.dart';
 import 'package:xui_manager/state/app_state.dart';
 
 Future<AppState> _stateWithPanels(String lang) async {
@@ -48,10 +49,21 @@ void main() {
 
       await tester.tap(find.text('Panel 0'));
       await _settle(tester);
-      expect(find.text(lang == 'en' ? 'Server status' : 'وضعیت سرور'), findsOneWidget);
-      expect(find.text(lang == 'en' ? 'Edit panel' : 'ویرایش پنل'), findsOneWidget);
+      // Five-tab shell with the panel's name on top.
+      expect(find.text(lang == 'en' ? 'Home' : 'خانه'), findsOneWidget);
+      expect(find.text('Panel 0'), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.swap_horiz_rounded));
+      await tester.tap(find.text(lang == 'en' ? 'More' : 'بیشتر'));
+      await _settle(tester);
+      final edit = find.text(lang == 'en' ? 'Edit this panel' : 'ویرایش این پنل');
+      await tester.scrollUntilVisible(edit, 300,
+          scrollable:
+              find.descendant(of: find.byType(MoreTab), matching: find.byType(Scrollable)).first);
+      expect(edit, findsOneWidget);
+      await tester.tap(find.text(lang == 'en' ? 'Home' : 'خانه'));
+      await _settle(tester);
+
+      await tester.tap(find.byIcon(Icons.unfold_more_rounded));
       await _settle(tester);
       expect(find.text(lang == 'en' ? 'Switch panel' : 'تعویض پنل'), findsOneWidget);
       expect(find.text('Panel 4'), findsOneWidget);

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'models/models.dart';
 
-/// The two glass looks the user can pick; each has a light and a dark variant.
-enum AppStyle { aurora, frost }
+/// The glass looks the user can pick; each has a light and a dark variant.
+enum AppStyle { glass, aurora, frost }
 
 /// Glass colors that Material doesn't cover.
 class SoftColors extends ThemeExtension<SoftColors> {
@@ -16,6 +16,8 @@ class SoftColors extends ThemeExtension<SoftColors> {
     required this.accent,
     required this.muted,
     required this.shadow,
+    this.alt,
+    this.onAccent,
   });
 
   final bool dark;
@@ -35,6 +37,14 @@ class SoftColors extends ThemeExtension<SoftColors> {
   final Color muted;
   final Color shadow;
 
+  /// Second data color (upload line, second series); defaults to [accent]'s end.
+  final Color? alt;
+
+  /// Text on the accent fill; white unless the accent is a light color.
+  final Color? onAccent;
+
+  Color get second => alt ?? accent.last;
+
   Color get heroTop => accent.first;
   Color get heroBottom => accent.last;
 
@@ -47,6 +57,33 @@ class SoftColors extends ThemeExtension<SoftColors> {
   SoftColors lerp(ThemeExtension<SoftColors>? other, double t) =>
       other is SoftColors && t >= 0.5 ? other : this;
 }
+
+// Pure glassmorphism (style 1 of docs/ui/glass-concept): deep navy with
+// teal / violet / blue lights behind evenly frosted panes.
+const _glassDark = SoftColors(
+  dark: true,
+  bg: [Color(0xFF070B18), Color(0xFF0A1022), Color(0xFF060A16)],
+  blobs: [Color(0xFF16A394), Color(0xFF3882F6), Color(0xFF8B7CF6)],
+  tile: Color(0x14FFFFFF),
+  tileBorder: Color(0x2EFFFFFF),
+  accent: [Color(0xFF5EEAD4), Color(0xFF2DD4BF)],
+  muted: Color(0xFFA7B2D0),
+  shadow: Color(0x52000000),
+  alt: Color(0xFFA78BFA),
+  onAccent: Color(0xFF04201C),
+);
+
+const _glassLight = SoftColors(
+  dark: false,
+  bg: [Color(0xFFE6F3F3), Color(0xFFEAEEFA), Color(0xFFE4EBF8)],
+  blobs: [Color(0xFF5EEAD4), Color(0xFF8AB8FF), Color(0xFFB9A8FF)],
+  tile: Color(0x94FFFFFF),
+  tileBorder: Color(0xE6FFFFFF),
+  accent: [Color(0xFF14A594), Color(0xFF0F766E)],
+  muted: Color(0xFF56647F),
+  shadow: Color(0x1F33507A),
+  alt: Color(0xFF7C5CE6),
+);
 
 // Warm dusk glass: violet night with orange / pink lights.
 const _auroraDark = SoftColors(
@@ -97,6 +134,8 @@ const _frostDark = SoftColors(
 );
 
 SoftColors glassColors(AppStyle style, Brightness b) => switch ((style, b)) {
+      (AppStyle.glass, Brightness.dark) => _glassDark,
+      (AppStyle.glass, Brightness.light) => _glassLight,
       (AppStyle.aurora, Brightness.dark) => _auroraDark,
       (AppStyle.aurora, Brightness.light) => _auroraLight,
       (AppStyle.frost, Brightness.dark) => _frostDark,
@@ -105,7 +144,7 @@ SoftColors glassColors(AppStyle style, Brightness b) => switch ((style, b)) {
 
 const brandGreen = Color(0xFF1FD39A);
 
-ThemeData buildTheme(Brightness brightness, [AppStyle style = AppStyle.aurora]) {
+ThemeData buildTheme(Brightness brightness, [AppStyle style = AppStyle.glass]) {
   final dark = brightness == Brightness.dark;
   final g = glassColors(style, brightness);
   final primary = dark ? g.accent.first : Color.lerp(g.accent.first, g.accent.last, 0.35)!;
@@ -113,7 +152,7 @@ ThemeData buildTheme(Brightness brightness, [AppStyle style = AppStyle.aurora]) 
   final onSurface = dark ? const Color(0xFFF3F1FA) : const Color(0xFF1E1B2E);
   final scheme = base.copyWith(
     primary: primary,
-    onPrimary: dark ? const Color(0xFF1A1030) : Colors.white,
+    onPrimary: g.onAccent ?? (dark ? const Color(0xFF1A1030) : Colors.white),
     secondary: g.accent.last,
     surface: Color.lerp(g.bg[1], dark ? Colors.black : Colors.white, 0.08),
     onSurface: onSurface,
@@ -177,7 +216,49 @@ ThemeData buildTheme(Brightness brightness, [AppStyle style = AppStyle.aurora]) 
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontFamily: 'Vazirmatn', fontWeight: FontWeight.w700),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: const StadiumBorder(),
+        foregroundColor: onSurface,
+        backgroundColor: g.tile,
+        side: BorderSide(color: g.tileBorder),
+        textStyle: const TextStyle(fontFamily: 'Vazirmatn', fontWeight: FontWeight.w600),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        side: WidgetStatePropertyAll(BorderSide(color: g.tileBorder)),
+        backgroundColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected) ? primary.withValues(alpha: dark ? 0.24 : 0.16) : g.tile),
+        foregroundColor: WidgetStatePropertyAll(onSurface),
+      ),
+    ),
+    switchTheme: SwitchThemeData(
+      trackOutlineColor: WidgetStateProperty.resolveWith((s) =>
+          s.contains(WidgetState.selected) ? Colors.transparent : g.muted.withValues(alpha: 0.5)),
+    ),
+    chipTheme: ChipThemeData(
+      shape: StadiumBorder(side: BorderSide(color: g.tileBorder)),
+      backgroundColor: g.tile,
+      selectedColor: primary.withValues(alpha: dark ? 0.26 : 0.18),
+      labelStyle: TextStyle(fontFamily: 'Vazirmatn', fontSize: 12.5, color: onSurface),
+      showCheckmark: false,
+    ),
+    tabBarTheme: TabBarThemeData(
+      dividerColor: Colors.transparent,
+      labelColor: onSurface,
+      unselectedLabelColor: g.muted,
+      indicatorSize: TabBarIndicatorSize.tab,
+      labelStyle: const TextStyle(fontFamily: 'Vazirmatn', fontWeight: FontWeight.w700, fontSize: 13),
+      unselectedLabelStyle: const TextStyle(fontFamily: 'Vazirmatn', fontSize: 13),
+      indicator: BoxDecoration(
+        color: primary.withValues(alpha: dark ? 0.22 : 0.16),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: primary.withValues(alpha: 0.4)),
       ),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -189,8 +270,23 @@ ThemeData buildTheme(Brightness brightness, [AppStyle style = AppStyle.aurora]) 
       backgroundColor: solid,
       surfaceTintColor: Colors.transparent,
     ),
-    dialogTheme: DialogThemeData(backgroundColor: solid, surfaceTintColor: Colors.transparent),
-    popupMenuTheme: PopupMenuThemeData(color: solid, surfaceTintColor: Colors.transparent),
+    dialogTheme: DialogThemeData(
+      // Dialogs blur what is behind them (showGlassDialog).
+      backgroundColor: solid.withValues(alpha: 0.86),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: BorderSide(color: g.tileBorder),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: solid.withValues(alpha: 0.96),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: g.tileBorder),
+      ),
+    ),
     dividerTheme: DividerThemeData(color: g.tileBorder),
   );
 }
@@ -253,9 +349,9 @@ class GlassBackdrop extends StatelessWidget {
   }
 }
 
-const okColor = Color(0xFF22C55E);
-const warnColor = Color(0xFFF59E0B);
-const badColor = Color(0xFFEF4444);
+const okColor = Color(0xFF22C58B);
+const warnColor = Color(0xFFF2A72B);
+const badColor = Color(0xFFF2586F);
 
 Color statusColor(UserStatus s) => switch (s) {
       UserStatus.active => okColor,

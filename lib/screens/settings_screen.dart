@@ -4,8 +4,14 @@ import 'package:provider/provider.dart';
 import '../l10n.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
+import '../utils/format.dart';
+import '../utils/updates.dart';
+import '../widgets/app_update.dart';
 import '../widgets/common.dart';
 import '../widgets/soft.dart';
+
+/// Commit the APK was built from (CI passes --dart-define=GIT_SHA).
+const _build = String.fromEnvironment('GIT_SHA');
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -70,10 +76,34 @@ class SettingsScreen extends StatelessWidget {
             radius: 20,
             depth: 3,
             padding: EdgeInsets.zero,
-            child: ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: Text(s.t('app_name')),
-              subtitle: Text(s.t('about_text')),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: Text(s.t('app_name')),
+                  subtitle: Text(s.t('about_text')),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                FutureBuilder<String?>(
+                  future: AppUpdater.currentVersion(),
+                  builder: (_, snap) => ListTile(
+                    leading: const Icon(Icons.system_update_rounded),
+                    title: Text(s.t('check_updates')),
+                    subtitle: Text('${s.t('app_version')}: ${ltr([
+                      snap.data ?? '-',
+                      if (_build.isNotEmpty) '($_build)',
+                    ].join(' '))}'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => checkAppUpdate(context, manual: true),
+                  ),
+                ),
+                SwitchListTile(
+                  secondary: const Icon(Icons.update_rounded),
+                  title: Text(s.t('auto_update_check')),
+                  value: state.autoUpdateCheck,
+                  onChanged: state.setAutoUpdateCheck,
+                ),
+              ],
             ),
           ),
         ],
@@ -135,33 +165,38 @@ class _StylePreview extends StatelessWidget {
                 Positioned(top: -30, right: -30, child: blob(g.blobs[0], 120)),
                 Positioned(bottom: -40, left: -30, child: blob(g.blobs[1], 130)),
                 Positioned(
-                  left: 12,
-                  right: 12,
-                  top: 14,
+                  left: 10,
+                  right: 10,
+                  top: 12,
                   child: Row(
                     children: [
-                      for (final filled in [true, false, false]) ...[
-                        Container(
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: filled ? LinearGradient(colors: g.accent) : null,
-                            color: filled ? null : g.tile,
-                            border: Border.all(color: g.tileBorder),
+                      for (final (i, filled) in [true, false, false].indexed) ...[
+                        if (i > 0) const SizedBox(width: 5),
+                        Flexible(
+                          child: AspectRatio(
+                            aspectRatio: 1,
+                            child: Container(
+                              constraints: const BoxConstraints(maxWidth: 28),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: filled ? LinearGradient(colors: g.accent) : null,
+                                color: filled ? null : g.tile,
+                                border: Border.all(color: g.tileBorder),
+                              ),
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 6),
                       ],
+                      const Spacer(),
                     ],
                   ),
                 ),
                 Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: 12,
+                  left: 8,
+                  right: 8,
+                  bottom: 10,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                     decoration: BoxDecoration(
                       color: g.tile,
                       borderRadius: BorderRadius.circular(14),

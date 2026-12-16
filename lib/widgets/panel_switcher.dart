@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../utils/format.dart';
 import 'panel_status_line.dart';
 import 'soft.dart';
+import 'glass.dart';
 
 /// Result of the switcher sheet.
 sealed class SwitcherResult {}
@@ -25,10 +26,8 @@ class EditPanel extends SwitcherResult {
 class AddPanel extends SwitcherResult {}
 
 Future<SwitcherResult?> showPanelSwitcher(BuildContext context, {String? currentId}) {
-  return showModalBottomSheet<SwitcherResult>(
+  return showGlassSheet<SwitcherResult>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
     builder: (ctx) => _SwitcherSheet(currentId: currentId),
   );
 }
