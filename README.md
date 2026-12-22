@@ -40,7 +40,7 @@ TA53aFyGNfSAcrCaJi9QmA9x5W47nPJcf7
 <p align="center">
   <img src="docs/screenshots/home-aurora-fa.webp" width="30%" alt="Home, Aurora style (Farsi)">
   <img src="docs/screenshots/home-frost-en.webp" width="30%" alt="Home, Frost style (English)">
-  <img src="docs/screenshots/users-en.webp" width="30%" alt="Users">
+  <img src="docs/screenshots/home-aurora-zh.webp" width="30%" alt="Home, Aurora style (Simplified Chinese)">
 </p>
 
 A native Android app with a glass design that talks to your panel's API. Nothing to install on the server: install the app, add your panel's address and log in. Want the panel's own page instead? Each panel can also open as a built-in web panel, like the panel's PWA, but with all your servers in one app.

@@ -36,9 +36,9 @@ TA53aFyGNfSAcrCaJi9QmA9x5W47nPJcf7
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/home-aurora-fa.webp" width="30%" alt="Home, Aurora style (Farsi)">
+  <img src="docs/screenshots/home-aurora-zh.webp" width="30%" alt="主页，极光风格（简体中文）">
+  <img src="docs/screenshots/settings-zh.webp" width="30%" alt="设置与语言切换（简体中文）">
   <img src="docs/screenshots/home-frost-en.webp" width="30%" alt="Home, Frost style (English)">
-  <img src="docs/screenshots/users-en.webp" width="30%" alt="Users">
 </p>
 
 一款采用玻璃拟态设计的原生 Android 应用，直接通过面板 API 进行管理，无需在服务器上安装任何额外组件：安装应用、添加面板地址并登录即可使用。如果你更习惯面板原本的网页界面，也可以将任意面板作为内置 Web 面板打开——就像面板自己的 PWA，但所有服务器都集中在一个应用里。
