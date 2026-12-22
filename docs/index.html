@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>XUI Manager</title>
-<meta name="description" content="Manage 3X-UI, Alireza X-UI and Marzban panels from your Android phone. مدیریت پنل‌های 3X-UI، علیرضا X-UI و مرزبان از روی گوشی.">
+<meta name="description" content="Manage 3X-UI, Alireza X-UI and Marzban panels from your Android phone. مدیریت پنل‌های 3X-UI، علیرضا X-UI و مرزبان از روی گوشی. 在 Android 手机上管理 3X-UI、Alireza X-UI 和 Marzban 面板。">
 <meta property="og:title" content="XUI Manager">
 <meta property="og:description" content="Android app for 3X-UI, Alireza X-UI and Marzban panels.">
 <meta property="og:image" content="screenshots/home-aurora-fa.webp">
@@ -44,7 +44,7 @@
   a { color: inherit; }
   :focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; border-radius: 8px; }
 
-  header.bar { display: flex; align-items: center; gap: 12px; padding-block: 18px; }
+  header.bar { display: flex; align-items: center; gap: 10px; padding-block: 18px; flex-wrap: wrap; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; text-decoration: none; }
   .brand b { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; font-size: 14px;
     background: linear-gradient(135deg, #34E3B0, #0E9F74); color: #fff; box-shadow: 0 6px 16px rgba(14,159,116,.35); }
@@ -52,6 +52,10 @@
   .pill-btn { border: 1px solid var(--line); background: var(--glass); color: var(--text); font: 600 14px var(--font);
     padding: 8px 14px; border-radius: 999px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
   .pill-btn:hover { background: var(--glass-2); }
+  .lang-group { display: inline-flex; align-items: center; padding: 3px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); gap: 2px; direction: ltr; }
+  .lang-opt { border: 0; background: transparent; color: var(--muted); font: 600 13px var(--font); padding: 5px 11px; border-radius: 999px; cursor: pointer; transition: background .15s, color .15s; }
+  .lang-opt:hover { color: var(--text); }
+  .lang-opt.active { background: var(--glass-2); color: var(--text); }
 
   .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; padding-block: 28px 56px; }
   .eyebrow { display: inline-flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -143,30 +147,41 @@
     <a class="brand" href="#top"><b>3X</b>XUI Manager</a>
     <span class="spacer"></span>
     <a class="pill-btn" href="https://github.com/Plus98ir/XUI-Manager" target="_blank" rel="noopener">GitHub</a>
-    <button class="pill-btn" id="lang" type="button" aria-label="Switch language">
-      <span data-l="fa">English</span><span data-l="en">فارسی</span>
-    </button>
+    <div class="lang-group" role="group" aria-label="Switch language">
+      <button class="lang-opt" type="button" data-set-lang="en">English</button>
+      <button class="lang-opt" type="button" data-set-lang="fa">فارسی</button>
+      <button class="lang-opt" type="button" data-set-lang="zh">简体中文</button>
+    </div>
   </header>
 
   <main id="top">
     <div class="hero">
       <div>
         <div class="eyebrow">
-          <span class="chip">3X-UI</span><span class="chip" data-l="fa">علیرضا X-UI</span><span class="chip" data-l="en">Alireza X-UI</span><span class="chip" data-l="fa">مرزبان</span><span class="chip" data-l="en">Marzban</span>
+          <span class="chip">3X-UI</span>
+          <span class="chip" data-l="fa">علیرضا X-UI</span><span class="chip" data-l="en">Alireza X-UI</span><span class="chip" data-l="zh">Alireza X-UI</span>
+          <span class="chip" data-l="fa">مرزبان</span><span class="chip" data-l="en">Marzban</span><span class="chip" data-l="zh">Marzban</span>
         </div>
         <h1 data-l="fa">پنل‌هایت را <span class="grad">از روی گوشی</span> مدیریت کن</h1>
         <h1 data-l="en">Your panels, <span class="grad">in your pocket</span></h1>
+        <h1 data-l="zh">在手机上<span class="grad">随时管理面板</span></h1>
         <p class="lead" data-l="fa">یک برنامه اندروید با طراحی شیشه‌ای که مستقیم با API پنل کار می‌کند. از نسخه ۱.۲ هر کاری که در پنل 3X-UI 3.x می‌شود انجام داد، در برنامه هم هست: کاربران و گروه‌ها، اینباندها، هاست‌ها و نودها، Xray، امنیت و همه تنظیمات؛ تا ۲۰ پنل، با جابه‌جایی سریع.</p>
         <p class="lead" data-l="en">A native Android app with a glass design that talks straight to your panel's API. Since 1.2, everything you can do in a 3X-UI 3.x panel is in the app too: users and groups, inbounds, hosts and nodes, Xray, security and every setting, for up to 20 panels with a one-tap switcher.</p>
+        <p class="lead" data-l="zh">一款采用玻璃拟态设计的原生 Android 应用，直接通过面板 API 进行管理。从 1.2 版本起，3X-UI 3.x 面板中的所有操作均已集成到应用内：用户与分组、入站、主机与节点、Xray、安全及全部面板设置；最多支持 20 个面板，一键切换。</p>
         <div class="ctas">
           <a class="btn primary" href="https://github.com/Plus98ir/XUI-Manager/releases/latest" target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
-            <span data-l="fa">دانلود APK · <span dir="ltr">v1.2.1 build 4</span></span><span data-l="en">Download APK · v1.2.1 build 4</span>
+            <span data-l="fa">دانلود APK · <span dir="ltr">v1.2.2 build 5</span></span>
+            <span data-l="en">Download APK · v1.2.2 build 5</span>
+            <span data-l="zh">下载 APK · v1.2.2 build 5</span>
           </a>
-          <a class="btn ghost" href="#features"><span data-l="fa">امکانات</span><span data-l="en">Features</span></a>
+          <a class="btn ghost" href="#features">
+            <span data-l="fa">امکانات</span><span data-l="en">Features</span><span data-l="zh">功能特性</span>
+          </a>
         </div>
         <p class="note" data-l="fa">رایگان و متن‌باز · اندروید ۶ به بالا</p>
         <p class="note" data-l="en">Free and open source · Android 6+</p>
+        <p class="note" data-l="zh">免费开源 · Android 6 及以上</p>
       </div>
       <div class="phones">
         <div class="phone a"><img src="screenshots/home-aurora-fa.webp" alt="Home screen, Aurora style" width="720" height="1560"></div>
@@ -177,98 +192,121 @@
     <section>
       <h2 data-l="fa">پنل‌های پشتیبانی‌شده</h2>
       <h2 data-l="en">Supported panels</h2>
+      <h2 data-l="zh">支持的面板</h2>
       <div class="panels" style="margin-top:20px">
         <div class="panel"><div class="tag" style="background:linear-gradient(135deg,#34E3B0,#0E9F74)">3X</div>
           <h3>3X-UI</h3>
-          <p data-l="fa">نسخه‌های قدیمی و 3.x، ورود با رمز یا توکن API.</p><p data-l="en">Classic and 3.x, login with password or API token.</p></div>
+          <p data-l="fa">نسخه‌های قدیمی و 3.x، ورود با رمز یا توکن API.</p>
+          <p data-l="en">Classic and 3.x, login with password or API token.</p>
+          <p data-l="zh">支持经典版与 3.x，支持密码或 API 令牌登录。</p></div>
         <div class="panel"><div class="tag" style="background:linear-gradient(135deg,#A78BFA,#6D28D9)">AX</div>
-          <h3 data-l="fa">علیرضا X-UI</h3><h3 data-l="en">Alireza X-UI</h3>
-          <p data-l="fa">کاربران، اینباندها و تنظیمات پنل.</p><p data-l="en">Users, inbounds and panel settings.</p></div>
+          <h3 data-l="fa">علیرضا X-UI</h3><h3 data-l="en">Alireza X-UI</h3><h3 data-l="zh">Alireza X-UI</h3>
+          <p data-l="fa">کاربران، اینباندها و تنظیمات پنل.</p>
+          <p data-l="en">Users, inbounds and panel settings.</p>
+          <p data-l="zh">用户、入站与面板设置管理。</p></div>
         <div class="panel"><div class="tag" style="background:linear-gradient(135deg,#60A5FA,#1D4ED8)">MZ</div>
-          <h3 data-l="fa">مرزبان</h3><h3 data-l="en">Marzban</h3>
-          <p data-l="fa">ورود ادمین یا توکن، کاربران و وضعیت on_hold.</p><p data-l="en">Admin login or token, users and on_hold status.</p></div>
+          <h3 data-l="fa">مرزبان</h3><h3 data-l="en">Marzban</h3><h3 data-l="zh">Marzban</h3>
+          <p data-l="fa">ورود ادمین یا توکن، کاربران و وضعیت on_hold.</p>
+          <p data-l="en">Admin login or token, users and on_hold status.</p>
+          <p data-l="zh">支持管理员登录或令牌、用户及 on_hold 挂起状态。</p></div>
       </div>
     </section>
 
     <section id="features">
       <h2 data-l="fa">همه چیز در یک برنامه</h2>
       <h2 data-l="en">Everything in one app</h2>
-      <p class="sub" data-l="fa">کارهایی که هر روز در پنل انجام می‌دهی، با رابط فارسی و راست‌به‌چپ.</p>
-      <p class="sub" data-l="en">The things you do in the panel every day, with a full Farsi and English interface.</p>
+      <h2 data-l="zh">一站式全功能管理</h2>
+      <p class="sub" data-l="fa">کارهایی که هر روز در پنل انجام می‌دهی، با رابط فارسی، انگلیسی و چینی ساده‌شده (简体中文).</p>
+      <p class="sub" data-l="en">The things you do in the panel every day, with a full Farsi, English and Simplified Chinese (简体中文) interface.</p>
+      <p class="sub" data-l="zh">日常在面板中完成的所有操作，支持波斯语、英语与简体中文界面。</p>
       <div class="features">
         <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div>
-          <h3 data-l="fa">وضعیت زنده سرور</h3><h3 data-l="en">Live server status</h3>
+          <h3 data-l="fa">وضعیت زنده سرور</h3><h3 data-l="en">Live server status</h3><h3 data-l="zh">实时服务器状态</h3>
           <p data-l="fa">نمودار زنده CPU، رم، دیسک و شبکه، تاریخچه، لاگ پنل و دسترسی، پشتیبان و بازگردانی، نسخه‌ها و فایل‌های Geo.</p>
-          <p data-l="en">Live CPU, RAM, disk and network, history charts, panel and access logs, backup and restore, versions and geo files.</p></div>
+          <p data-l="en">Live CPU, RAM, disk and network, history charts, panel and access logs, backup and restore, versions and geo files.</p>
+          <p data-l="zh">实时 CPU、内存、磁盘与网络图表、历史记录、面板与访问日志、备份与还原、版本及 geo 文件管理。</p></div>
         <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11h6M20 8v6"/></svg></div>
-          <h3 data-l="fa">کاربران و گروه‌ها</h3><h3 data-l="en">Users and groups</h3>
+          <h3 data-l="fa">کاربران و گروه‌ها</h3><h3 data-l="en">Users and groups</h3><h3 data-l="zh">用户与分组</h3>
           <p data-l="fa">جدول با جستجو، مرتب‌سازی و فیلتر؛ کار گروهی (تمدید، ریست، حذف)، آی‌پی و دستگاه‌ها، تاریخچه مصرف، ورود و خروج، QR و لینک.</p>
-          <p data-l="en">One table with search, sort and filters; bulk extend, reset and delete, IPs and devices, usage history, import and export, QR and links.</p></div>
+          <p data-l="en">One table with search, sort and filters; bulk extend, reset and delete, IPs and devices, usage history, import and export, QR and links.</p>
+          <p data-l="zh">支持搜索、排序与筛选的统一表格；批量续期、重置流量与删除，查看 IP 与设备、用量历史、导入导出、二维码与链接。</p></div>
         <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><circle cx="4" cy="5" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="19" r="2"/><path d="m6 6 4 4m8-4-4 4m-8 8 4-4m8 4-4-4"/></svg></div>
-          <h3 data-l="fa">اینباندها</h3><h3 data-l="en">Inbounds</h3>
+          <h3 data-l="fa">اینباندها</h3><h3 data-l="en">Inbounds</h3><h3 data-l="zh">入站管理</h3>
           <p data-l="fa">همه پروتکل‌ها با Reality و TLS؛ کپی، ورود و خروج، کار گروهی، ترتیب اشتراک، پایش و یافتن مقصد Reality، انتقال بین سرورها.</p>
-          <p data-l="en">Every protocol with Reality and TLS; clone, import and export, bulk actions, subscription order, Reality target watch and scanner, move between servers.</p></div>
+          <p data-l="en">Every protocol with Reality and TLS; clone, import and export, bulk actions, subscription order, Reality target watch and scanner, move between servers.</p>
+          <p data-l="zh">支持全部协议及 Reality/TLS；克隆、导入导出、批量操作、订阅排序、Reality 目标监测与扫描，以及跨服务器迁移。</p></div>
         <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8M12 13 6 7m6 6 6-6M6 7V3M6 7H2m16 0V3m0 4h4"/></svg></div>
-          <h3 data-l="fa">Xray کامل</h3><h3 data-l="en">All of Xray</h3>
+          <h3 data-l="fa">Xray کامل</h3><h3 data-l="en">All of Xray</h3><h3 data-l="zh">完整 Xray 配置</h3>
           <p data-l="fa">خروجی‌ها، مسیریابی (با ورود و خروج قانون‌ها)، بالانسرها، DNS، WARP، NordVPN، PIA، اشتراک خروجی و تست مسیر.</p>
-          <p data-l="en">Outbounds, routing (with rule import and export), balancers, DNS, WARP, NordVPN, PIA, outbound subscriptions and a route tester.</p></div>
+          <p data-l="en">Outbounds, routing (with rule import and export), balancers, DNS, WARP, NordVPN, PIA, outbound subscriptions and a route tester.</p>
+          <p data-l="zh">出站、路由（支持规则导入导出）、负载均衡器、DNS、WARP、NordVPN、PIA、出站订阅与路由测试。</p></div>
         <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg></div>
-          <h3 data-l="fa">هاست‌ها و نودها</h3><h3 data-l="en">Hosts and nodes</h3>
+          <h3 data-l="fa">هاست‌ها و نودها</h3><h3 data-l="en">Hosts and nodes</h3><h3 data-l="zh">主机与节点</h3>
           <p data-l="fa">هاست‌های اشتراک، نودهای پنل با وضعیت و بار هر سرور، و بالانسرهای اشتراک.</p>
-          <p data-l="en">Subscription hosts, the panel's nodes with each server's state and load, and subscription balancers.</p></div>
+          <p data-l="en">Subscription hosts, the panel's nodes with each server's state and load, and subscription balancers.</p>
+          <p data-l="zh">订阅主机、显示各服务器状态与负载的面板节点，以及订阅负载均衡器。</p></div>
         <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></div>
-          <h3 data-l="fa">امنیت</h3><h3 data-l="en">Security</h3>
+          <h3 data-l="fa">امنیت</h3><h3 data-l="en">Security</h3><h3 data-l="zh">安全设置</h3>
           <p data-l="fa">تغییر نام کاربری و رمز، ورود دومرحله‌ای با QR (برنامه کد را خودش می‌سازد)، توکن‌های API.</p>
-          <p data-l="en">Change username and password, two-factor sign-in with a QR code (the app makes the codes itself), API tokens.</p></div>
+          <p data-l="en">Change username and password, two-factor sign-in with a QR code (the app makes the codes itself), API tokens.</p>
+          <p data-l="zh">修改用户名与密码、带二维码的双步验证登录（应用内置验证码生成）以及 API 令牌管理。</p></div>
         <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></div>
-          <h3 data-l="fa">همه تنظیمات پنل</h3><h3 data-l="en">Every panel setting</h3>
+          <h3 data-l="fa">همه تنظیمات پنل</h3><h3 data-l="en">Every panel setting</h3><h3 data-l="zh">全部面板设置</h3>
           <p data-l="fa">همه گروه‌ها با جستجو، از جمله تلگرام، ایمیل، دیسکورد، وی‌چت، Happ و Incy؛ با دکمه تست هر ربات و سرور ایمیل.</p>
-          <p data-l="en">Every group, searchable, including Telegram, email, Discord, WeChat, Happ and Incy, with a test button for each bot and the mail server.</p></div>
+          <p data-l="en">Every group, searchable, including Telegram, email, Discord, WeChat, Happ and Incy, with a test button for each bot and the mail server.</p>
+          <p data-l="zh">涵盖全部可搜索分组，包括 Telegram、邮件、Discord、微信、Happ 与 Incy，并提供各机器人与邮件服务器测试按钮。</p></div>
         <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
-          <h3 data-l="fa">پنل وب، مثل PWA</h3><h3 data-l="en">Web panel, like a PWA</h3>
+          <h3 data-l="fa">پنل وب، مثل PWA</h3><h3 data-l="en">Web panel, like a PWA</h3><h3 data-l="zh">内置 Web 面板</h3>
           <p data-l="fa">صفحه خود پنل داخل برنامه با ورود خودکار؛ مثل PWA پنل، ولی همه سرورها در یک برنامه.</p>
-          <p data-l="en">The panel's own page inside the app, signed in automatically. Like the panel's PWA, but all your servers in one app.</p></div>
+          <p data-l="en">The panel's own page inside the app, signed in automatically. Like the panel's PWA, but all your servers in one app.</p>
+          <p data-l="zh">在应用内直接打开面板原生网页并自动登录，如同面板的 PWA，但所有服务器集中在一个应用里。</p></div>
         <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></div>
-          <h3 data-l="fa">سه استایل شیشه‌ای</h3><h3 data-l="en">Three glass styles</h3>
-          <p data-l="fa">شیشه‌ای، شفق (گرم) و یخی (سرد)، هرکدام روشن و تیره؛ فارسی و انگلیسی، با آپدیت از داخل برنامه.</p>
-          <p data-l="en">Glass, Aurora (warm) and Frost (cool), each light and dark, in Farsi and English, with in-app updates.</p></div>
+          <h3 data-l="fa">سه استایل شیشه‌ای</h3><h3 data-l="en">Three glass styles</h3><h3 data-l="zh">三种玻璃风格</h3>
+          <p data-l="fa">شیشه‌ای، شفق (گرم) و یخی (سرد)، هرکدام روشن و تیره؛ فارسی، انگلیسی و چینی ساده‌شده، با آپدیت از داخل برنامه.</p>
+          <p data-l="en">Glass, Aurora (warm) and Frost (cool), each light and dark, in Farsi, English and Simplified Chinese, with in-app updates.</p>
+          <p data-l="zh">Glass、Aurora（暖色）与 Frost（冷色），均支持浅色与深色模式；支持波斯语、英语和简体中文，并支持应用内更新。</p></div>
       </div>
     </section>
 
     <section>
       <h2 data-l="fa">تصاویر برنامه</h2>
       <h2 data-l="en">Screenshots</h2>
+      <h2 data-l="zh">应用截图</h2>
       <div class="shots">
-        <figure><img src="screenshots/home-aurora-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">خانه</figcaption><figcaption data-l="en">Home</figcaption></figure>
-        <figure><img src="screenshots/users-en.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">کاربران</figcaption><figcaption data-l="en">Users</figcaption></figure>
-        <figure><img src="screenshots/inbounds-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">اینباندها</figcaption><figcaption data-l="en">Inbounds</figcaption></figure>
-        <figure><img src="screenshots/inbound-actions-en.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">کارهای یک اینباند</figcaption><figcaption data-l="en">Inbound actions</figcaption></figure>
-        <figure><img src="screenshots/xray-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">Xray</figcaption><figcaption data-l="en">Xray</figcaption></figure>
-        <figure><img src="screenshots/routing-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">مسیریابی</figcaption><figcaption data-l="en">Routing</figcaption></figure>
-        <figure><img src="screenshots/outbounds-en.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">خروجی‌ها</figcaption><figcaption data-l="en">Outbounds</figcaption></figure>
-        <figure><img src="screenshots/nodes-en.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">نودها</figcaption><figcaption data-l="en">Nodes</figcaption></figure>
-        <figure><img src="screenshots/more-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">بیشتر</figcaption><figcaption data-l="en">More</figcaption></figure>
-        <figure><img src="screenshots/status-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">وضعیت زنده سرور</figcaption><figcaption data-l="en">Live server status</figcaption></figure>
-        <figure><img src="screenshots/user-detail-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">جزئیات کاربر</figcaption><figcaption data-l="en">User detail</figcaption></figure>
-        <figure><img src="screenshots/panel-settings-en.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">تنظیمات پنل</figcaption><figcaption data-l="en">Panel settings</figcaption></figure>
-        <figure><img src="screenshots/panels-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">لیست پنل‌ها</figcaption><figcaption data-l="en">Panels</figcaption></figure>
-        <figure><img src="screenshots/styles-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">انتخاب استایل</figcaption><figcaption data-l="en">Style picker</figcaption></figure>
+        <figure><img src="screenshots/home-aurora-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">خانه</figcaption><figcaption data-l="en">Home</figcaption><figcaption data-l="zh">主页</figcaption></figure>
+        <figure><img src="screenshots/users-en.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">کاربران</figcaption><figcaption data-l="en">Users</figcaption><figcaption data-l="zh">用户</figcaption></figure>
+        <figure><img src="screenshots/inbounds-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">اینباندها</figcaption><figcaption data-l="en">Inbounds</figcaption><figcaption data-l="zh">入站</figcaption></figure>
+        <figure><img src="screenshots/inbound-actions-en.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">کارهای یک اینباند</figcaption><figcaption data-l="en">Inbound actions</figcaption><figcaption data-l="zh">入站操作</figcaption></figure>
+        <figure><img src="screenshots/xray-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">Xray</figcaption><figcaption data-l="en">Xray</figcaption><figcaption data-l="zh">Xray</figcaption></figure>
+        <figure><img src="screenshots/routing-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">مسیریابی</figcaption><figcaption data-l="en">Routing</figcaption><figcaption data-l="zh">路由</figcaption></figure>
+        <figure><img src="screenshots/outbounds-en.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">خروجی‌ها</figcaption><figcaption data-l="en">Outbounds</figcaption><figcaption data-l="zh">出站</figcaption></figure>
+        <figure><img src="screenshots/nodes-en.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">نودها</figcaption><figcaption data-l="en">Nodes</figcaption><figcaption data-l="zh">节点</figcaption></figure>
+        <figure><img src="screenshots/more-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">بیشتر</figcaption><figcaption data-l="en">More</figcaption><figcaption data-l="zh">更多</figcaption></figure>
+        <figure><img src="screenshots/status-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">وضعیت زنده سرور</figcaption><figcaption data-l="en">Live server status</figcaption><figcaption data-l="zh">实时服务器状态</figcaption></figure>
+        <figure><img src="screenshots/user-detail-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">جزئیات کاربر</figcaption><figcaption data-l="en">User detail</figcaption><figcaption data-l="zh">用户详情</figcaption></figure>
+        <figure><img src="screenshots/panel-settings-en.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">تنظیمات پنل</figcaption><figcaption data-l="en">Panel settings</figcaption><figcaption data-l="zh">面板设置</figcaption></figure>
+        <figure><img src="screenshots/panels-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">لیست پنل‌ها</figcaption><figcaption data-l="en">Panels</figcaption><figcaption data-l="zh">面板列表</figcaption></figure>
+        <figure><img src="screenshots/styles-fa.webp" alt="" loading="lazy" width="720" height="1560"><figcaption data-l="fa">انتخاب استایل</figcaption><figcaption data-l="en">Style picker</figcaption><figcaption data-l="zh">外观风格</figcaption></figure>
       </div>
     </section>
 
     <section>
       <h2 data-l="fa">نصب در سه قدم</h2>
       <h2 data-l="en">Install in three steps</h2>
+      <h2 data-l="zh">三步快速安装</h2>
       <div class="steps" style="margin-top:20px">
-        <div class="step"><h3 data-l="fa">دانلود</h3><h3 data-l="en">Download</h3>
+        <div class="step"><h3 data-l="fa">دانلود</h3><h3 data-l="en">Download</h3><h3 data-l="zh">下载</h3>
           <p data-l="fa">از صفحه Releases فایل <span class="mono">arm64-v8a</span> را بگیر. اگر نصب نشد، <span class="mono">universal</span> را امتحان کن.</p>
-          <p data-l="en">Get the <span class="mono">arm64-v8a</span> APK from Releases. If it does not install, use <span class="mono">universal</span>.</p></div>
-        <div class="step"><h3 data-l="fa">نصب</h3><h3 data-l="en">Install</h3>
+          <p data-l="en">Get the <span class="mono">arm64-v8a</span> APK from Releases. If it does not install, use <span class="mono">universal</span>.</p>
+          <p data-l="zh">从 Releases 页面下载 <span class="mono">arm64-v8a</span> APK。如果无法安装，请改用 <span class="mono">universal</span> 版本。</p></div>
+        <div class="step"><h3 data-l="fa">نصب</h3><h3 data-l="en">Install</h3><h3 data-l="zh">安装</h3>
           <p data-l="fa"><b>چرا گوگل پیشنهاد اسکن می‌دهد؟</b> این برنامه از Google Play نصب نمی‌شود، برای همین گوگل هنوز آن را نمی‌شناسد و پیشنهاد می‌دهد قبل از نصب بررسی‌اش کند. این پیغام برای همهٔ برنامه‌هایی که بیرون از Play منتشر می‌شوند می‌آید. انتخاب با شماست؛ اگر <b>Scan app</b> را بزنید، خود گوگل فایل را بررسی می‌کند و نتیجه را به شما نشان می‌دهد. کد برنامه روی <a href="https://github.com/Plus98ir/XUI-Manager" style="color:inherit">GitHub</a> باز است و هر کسی می‌تواند آن را ببیند.</p>
-          <p data-l="en"><b>Why does Google offer to scan the app?</b> This app isn't installed from Google Play, so Google doesn't know it yet and offers to check it before install. This happens with every app published outside Play. It's your choice: if you tap <b>Scan app</b>, Google checks the file itself and shows you the result. The app's code is open on <a href="https://github.com/Plus98ir/XUI-Manager" style="color:inherit">GitHub</a> for anyone to read.</p></div>
-        <div class="step"><h3 data-l="fa">افزودن پنل</h3><h3 data-l="en">Add a panel</h3>
+          <p data-l="en"><b>Why does Google offer to scan the app?</b> This app isn't installed from Google Play, so Google doesn't know it yet and offers to check it before install. This happens with every app published outside Play. It's your choice: if you tap <b>Scan app</b>, Google checks the file itself and shows you the result. The app's code is open on <a href="https://github.com/Plus98ir/XUI-Manager" style="color:inherit">GitHub</a> for anyone to read.</p>
+          <p data-l="zh"><b>为什么 Google 会提示扫描应用？</b> 因为本应用并非从 Google Play 安装，Google 尚未收录，会在安装前提示检查。所有在 Play 商店外发布的应用都会出现此提示。你可以自由选择：点击 <b>扫描应用</b> 即可由 Google 自行检查并显示结果。代码已在 <a href="https://github.com/Plus98ir/XUI-Manager" style="color:inherit">GitHub</a> 完全开源。</p></div>
+        <div class="step"><h3 data-l="fa">افزودن پنل</h3><h3 data-l="en">Add a panel</h3><h3 data-l="zh">添加面板</h3>
           <p data-l="fa">آدرس کامل پنل با مسیر مخفی، مثل <span class="mono">https://panel.example.com:2053/path</span>، و نام کاربری و رمز.</p>
-          <p data-l="en">The full panel address with its secret path, like <span class="mono">https://panel.example.com:2053/path</span>, then username and password.</p></div>
+          <p data-l="en">The full panel address with its secret path, like <span class="mono">https://panel.example.com:2053/path</span>, then username and password.</p>
+          <p data-l="zh">填写含密钥路径的完整面板地址（例如 <span class="mono">https://panel.example.com:2053/path</span>），以及用户名和密码。</p></div>
       </div>
     </section>
 
@@ -277,6 +315,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
         <p data-l="fa"><strong>اطلاعاتت روی گوشی خودت می‌ماند.</strong> آدرس پنل‌ها و رمزها فقط در حافظه رمزشده اندروید ذخیره می‌شوند. برنامه فقط با پنل‌هایی که خودت اضافه می‌کنی ارتباط دارد؛ بدون آمارگیر و بدون سرور واسط.</p>
         <p data-l="en"><strong>Your data stays on your phone.</strong> Panel addresses and passwords are kept only in Android's encrypted storage. The app talks only to the panels you add, with no analytics and no middle server.</p>
+        <p data-l="zh"><strong>你的数据仅保存在本地手机上。</strong> 面板地址和密码仅存储在 Android 加密存储中。应用只与你自己添加的面板通信，无任何统计分析或第三方中转服务器。</p>
       </div>
     </section>
   </main>
@@ -290,20 +329,28 @@
 <script>
   (function () {
     var root = document.documentElement;
+    var supported = { fa: true, en: true, zh: true };
     function set(lang) {
+      if (!supported[lang]) lang = 'en';
       root.lang = lang;
       root.dir = lang === 'fa' ? 'rtl' : 'ltr';
       document.querySelectorAll('[data-l]').forEach(function (el) {
         el.classList.toggle('on', el.getAttribute('data-l') === lang);
+      });
+      document.querySelectorAll('[data-set-lang]').forEach(function (btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-set-lang') === lang);
       });
       try { localStorage.setItem('lang', lang); } catch (e) {}
     }
     var saved = null;
     try { saved = localStorage.getItem('lang'); } catch (e) {}
     var nav = (navigator.language || '').toLowerCase();
-    set(saved || (nav.indexOf('fa') === 0 ? 'fa' : 'en'));
-    document.getElementById('lang').addEventListener('click', function () {
-      set(root.lang === 'fa' ? 'en' : 'fa');
+    var initial = saved || (nav.indexOf('fa') === 0 ? 'fa' : (nav.indexOf('zh') === 0 ? 'zh' : 'en'));
+    set(initial);
+    document.querySelectorAll('[data-set-lang]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        set(btn.getAttribute('data-set-lang'));
+      });
     });
   })();
 </script>
