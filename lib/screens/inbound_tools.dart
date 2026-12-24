@@ -13,6 +13,7 @@ import '../widgets/common.dart';
 import '../widgets/data_table.dart';
 import '../widgets/glass.dart';
 import '../widgets/map_form.dart';
+import '../widgets/single_select_field.dart';
 import '../widgets/records_screen.dart';
 
 const _rw = '/panel/api/realityWatch';
@@ -469,17 +470,16 @@ class _MoveInboundScreenState extends State<MoveInboundScreen> {
             children: [
               KV(s.p('Now on', 'الان روی'), _name(widget.source)),
               const SizedBox(height: 8),
-              DropdownButtonFormField<int>(
-                initialValue: _target,
-                isExpanded: true,
-                decoration: InputDecoration(labelText: s.p('Move to', 'انتقال به'), isDense: true),
-                items: [for (final d in dests) DropdownMenuItem(value: d, child: Text(_name(d)))],
-                onChanged: active
-                    ? null
-                    : (v) => setState(() {
-                          _target = v;
-                          _preview = null;
-                        }),
+              SingleSelectField<int>(
+                label: s.p('Move to', 'انتقال به'),
+                options: dests,
+                value: _target,
+                labelOf: _name,
+                enabled: !active,
+                onChanged: (v) => setState(() {
+                  _target = v;
+                  _preview = null;
+                }),
               ),
               const SizedBox(height: 12),
               if (!active && _target != null && !_enabled)

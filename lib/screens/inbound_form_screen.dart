@@ -15,6 +15,7 @@ import '../utils/random.dart';
 import '../widgets/common.dart';
 import '../widgets/form_section.dart';
 import '../widgets/glass.dart';
+import '../widgets/single_select_field.dart';
 import 'json_editor_screen.dart';
 
 /// Add or edit an inbound: basics, protocol, transport, security, sniffing,
@@ -239,19 +240,11 @@ class _InboundFormScreenState extends State<InboundFormScreen> {
   Widget _dd(List<String> path, String label, List<String> options,
       {String Function(String)? text, void Function(String)? onChanged, String? fallback}) {
     var value = asStr(_get(path)) ?? fallback ?? options.first;
-    final opts = [...options, if (!options.contains(value)) value];
-    return DropdownButtonFormField<String>(
-      key: ValueKey('${path.join('.')}#$_rev'),
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(labelText: label),
-      items: [
-        for (final o in opts)
-          DropdownMenuItem(
-            value: o,
-            child: Text(text?.call(o) ?? o, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-      ],
+    return SingleSelectField(
+      label: label,
+      options: options,
+      value: value,
+      labelOf: text,
       onChanged: (v) {
         if (v == null) return;
         if (onChanged != null) {
@@ -687,21 +680,15 @@ class _InboundFormScreenState extends State<InboundFormScreen> {
           ],
           if (_v3) ...[
             gap,
-            DropdownButtonFormField<String>(
-              initialValue: _encKind,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: s.t('generate_keys')),
-              items: [
-                for (final k in const [
-                  'x25519', 'x25519_xorpub', 'x25519_random', //
-                  'mlkem768', 'mlkem768_xorpub', 'mlkem768_random',
-                ])
-                  DropdownMenuItem(
-                    value: k,
-                    child: Text(_encLabel(k), maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ),
+            SingleSelectField(
+              label: s.t('generate_keys'),
+              options: const [
+                'x25519', 'x25519_xorpub', 'x25519_random', //
+                'mlkem768', 'mlkem768_xorpub', 'mlkem768_random',
               ],
-              onChanged: (v) => _encKind = v ?? 'x25519',
+              value: _encKind,
+              labelOf: _encLabel,
+              onChanged: (v) => setState(() => _encKind = v ?? 'x25519'),
             ),
             const SizedBox(height: 10),
             Row(
@@ -987,24 +974,21 @@ class _InboundFormScreenState extends State<InboundFormScreen> {
             ],
           ),
           if (_fbApi) ...[
-            DropdownButtonFormField<int>(
-              key: ValueKey('fb$i.child#$_rev'),
-              initialValue: known ? childId : null,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: s.t('fallback_inbound'), isDense: true),
-              items: [
-                for (final c in _fbChildren)
-                  DropdownMenuItem(
-                    value: c.id,
-                    child: Text('${c.title} · ${c.protocol}:${c.port ?? ''}',
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
+            SingleSelectField(
+              label: s.t('fallback_inbound'),
+              options: [for (final c in _fbChildren) c.id],
+              value: known ? childId : null,
+              labelOf: (o) {
+                final c = _fbChildren.firstWhere((e) => e.id == o);
+                return '${c.title} · ${c.protocol}:${c.port ?? ''}';
+              },
               onChanged: (v) {
                 final pristine =
                     '${row['name']}${row['alpn']}${row['path']}${row['dest']}'.isEmpty;
-                row['childId'] = v;
-                if (v != null && pristine) _deriveFallback(row, v);
+                setState(() {
+                  row['childId'] = v;
+                  if (v != null && pristine) _deriveFallback(row, v);
+                });
               },
             ),
             gap,
@@ -1241,21 +1225,15 @@ class _InboundFormScreenState extends State<InboundFormScreen> {
     final headerOn = _realIpHeaders.containsKey(preset) || preset == 'custom';
     return [
       const SizedBox(height: 6),
-      DropdownButtonFormField<String>(
+      SingleSelectField<String>(
         key: ValueKey('realip#$_rev'),
-        initialValue: preset,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: s.p('Real client IP', 'IP واقعی کاربر'),
-          helperText: s.p('Behind a CDN or relay: record the visitor’s IP, not the CDN’s.',
-              'پشت CDN یا رله: IP خود کاربر ثبت شود، نه IP سرور CDN'),
-          helperMaxLines: 2,
-        ),
-        items: [
-          for (final e in labels.entries)
-            DropdownMenuItem(
-                value: e.key, child: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis)),
-        ],
+        label: s.p('Real client IP', 'IP واقعی کاربر'),
+        options: labels.keys.toList(),
+        value: preset,
+        labelOf: (k) => labels[k] ?? k,
+        helperText: s.p('Behind a CDN or relay: record the visitor’s IP, not the CDN’s.',
+            'پشت CDN یا رله: IP خود کاربر ثبت شود، نه IP سرور CDN'),
+        helperMaxLines: 2,
         onChanged: (v) {
           if (v != null && v != preset) _applyRealIp(v);
         },

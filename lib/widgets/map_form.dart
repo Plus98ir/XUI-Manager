@@ -10,6 +10,7 @@ import 'common.dart';
 import 'form_section.dart';
 import 'glass.dart';
 import 'multi_select_field.dart';
+import 'single_select_field.dart';
 
 enum FK {
   text,
@@ -293,28 +294,17 @@ class _MapFieldsState extends State<MapFields> {
       case FK.toggle:
         return _toggle(context, f, label, help, v == true);
       case FK.select:
-        final opts = [...f.options];
-        if (!opts.contains(v)) opts.insert(0, v);
         return _labeled(
           context,
           label,
           help,
-          DropdownButtonFormField<Object?>(
-            key: ValueKey('${f.path}#$_rev#${widget.revision}#$v'),
-            initialValue: v,
-            isExpanded: true,
-            decoration: const InputDecoration(isDense: true),
-            items: [
-              for (final o in opts)
-                DropdownMenuItem(
-                  value: o,
-                  child: Text(
-                      f.optionLabel?.call(s, o) ??
-                          (o == null || o == '' ? s.p('Default', 'پیش‌فرض') : '$o'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis),
-                ),
-            ],
+          SingleSelectField(
+            label: label,
+            showLabel: false,
+            options: f.options,
+            value: v,
+            labelOf: (o) => f.optionLabel?.call(s, o) ??
+                (o == null || o == '' ? s.p('Default', 'پیش‌فرض') : '$o'),
             onChanged: (x) => _put(f, x),
           ),
         );

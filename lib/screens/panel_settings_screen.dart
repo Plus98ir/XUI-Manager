@@ -9,6 +9,7 @@ import '../widgets/common.dart';
 import '../utils/json.dart';
 import '../widgets/form_section.dart';
 import '../widgets/glass.dart';
+import '../widgets/single_select_field.dart';
 import '../widgets/soft.dart';
 import 'json_editor_screen.dart';
 import 'xray_common.dart';
@@ -155,7 +156,7 @@ class _PanelSettingsScreenState extends State<PanelSettingsScreen> {
 
   void _set(String k, dynamic v) {
     _settings![k] = v;
-    if (!_dirty) setState(() => _dirty = true);
+    setState(() => _dirty = true);
   }
 
   Future<void> _save() async {
@@ -246,16 +247,12 @@ class _PanelSettingsScreenState extends State<PanelSettingsScreen> {
           };
       return Padding(
         padding: const EdgeInsets.only(bottom: 14),
-        child: DropdownButtonFormField<String>(
-          key: ValueKey('$key#$_rev'),
-          initialValue: '${value ?? ''}',
-          isExpanded: true,
-          decoration: InputDecoration(isDense: true, labelText: label, helperText: key),
-          items: [
-            for (final o in opts)
-              DropdownMenuItem(
-                  value: o, child: Text(name(o), maxLines: 1, overflow: TextOverflow.ellipsis)),
-          ],
+        child: SingleSelectField<String>(
+          label: label,
+          options: opts,
+          value: '${value ?? ''}',
+          labelOf: name,
+          helperText: key,
           onChanged: (v) => _set(key, v ?? ''),
         ),
       );
