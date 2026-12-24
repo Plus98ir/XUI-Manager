@@ -199,5 +199,5 @@ abstract class PanelApi {
   void dispose();
 
   Future<T> _unsupported<T>() =>
-      Future.error(ApiException('Not supported by this panel.'));
+      Future.error(ApiException('Not supported by this panel.', key: 'err_not_supported'));
 }

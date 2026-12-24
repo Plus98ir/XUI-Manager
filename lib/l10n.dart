@@ -36,6 +36,54 @@ class S {
 
 const _strings = {'en': _en, 'fa': _fa, 'zh': _zh};
 
+/// Current UI language, kept in sync with [AppState] so code without a
+/// BuildContext (the API layer) can still localize the errors it throws.
+String currentLang = 'fa';
+
+/// Templates for errors thrown by the API layer, keyed by a stable code.
+/// English intentionally has no entry: those messages fall back to the
+/// English string the throw site already built, so `en` output is unchanged.
+/// `{name}` placeholders are filled from the thrown args.
+final _errors = {
+  'zh': {
+    'err_timeout': '连接超时（{host}）。',
+    'err_tls': 'TLS 错误：{detail}。若使用自签名证书，请开启“允许不安全 TLS”。',
+    'err_network': '网络错误：{detail}',
+    'err_http': 'HTTP 错误：{detail}',
+    'err_not_supported': '该面板不支持此操作。',
+    'err_twofactor': '此面板登录需要双步验证码。',
+    'err_token_rejected': 'API 令牌被面板拒绝。',
+    'err_token_not_accepted': 'API 令牌未被接受（HTTP {status}）。请检查地址与面板 URI 路径；令牌登录需要 3X-UI 3.x。',
+    'err_panel_notfound': '未找到面板（404）。请检查地址，包括面板 URI 路径。',
+    'err_login_failed': '登录失败（HTTP {status}）。',
+    'err_unexpected': '来自 {path} 的响应异常（HTTP {status}）',
+    'err_download': '下载失败（HTTP {status}）。',
+    'err_stop_api': '该面板没有 Stop API。',
+    'err_inbounds_api_v3': '未找到入站 API，或 API 令牌未被接受。请检查地址与令牌。',
+    'err_inbounds_api': '该面板没有入站 API。面板类型选对了吗？',
+    'err_status_api': '该面板没有服务器状态 API。',
+    'err_needs_v3': '需要 3X-UI 3.x。',
+    'err_inbound_notfound': '未找到入站。',
+    'err_proto_no_clients': '协议“{protocol}”不支持客户端。',
+    'err_select_inbound': '请至少选择一个入站。',
+    'err_restart_api': '该面板没有重启 API。',
+    'err_keygen_api': '该面板不支持生成密钥。',
+    'err_settings_api': '该面板没有设置 API。',
+    'err_xray_settings_api': '该面板没有 Xray 设置 API。',
+    'err_marzban_notfound': '未找到 Marzban API（404）。请检查面板地址。',
+  },
+};
+
+/// Resolves a thrown-error template for [currentLang]. Returns [fallback]
+/// (the English string) when the language or key has no template.
+String resolveError(String key, Map<String, Object?>? args, String fallback) {
+  final tpl = _errors[currentLang]?[key];
+  if (tpl == null) return fallback;
+  var out = tpl;
+  args?.forEach((k, v) => out = out.replaceAll('{$k}', '$v'));
+  return out;
+}
+
 const _en = {
   'app_name': 'XUI Manager',
   'add_panel': 'Add panel',
@@ -805,7 +853,7 @@ const _zh = {
   'panel_name': '名称',
   'panel_name_hint': '例如 德国服务器',
   'panel_url': '面板地址',
-  'url_help': '完整地址，含端口和密钥路径，例如 https://example.com:2053/abc123',
+  'url_help': '完整地址，含端口和 URI 路径，例如 https://example.com:2053/abc123',
   'username': '用户名',
   'password': '密码',
   'api_token': 'API 令牌（可选）',
@@ -1065,7 +1113,7 @@ const _zh = {
   'set_webPort': '面板监听端口',
   'set_webCertFile': '面板证书路径',
   'set_webKeyFile': '面板密钥路径',
-  'set_webBasePath': '面板基础路径',
+  'set_webBasePath': '面板 URI 路径',
   'set_sessionMaxAge': '会话时长',
   'set_pageSize': '分页大小',
   'set_expireDiff': '到期通知阈值',
@@ -1282,7 +1330,7 @@ const _zhInline = {
   ', ': '、',
   'Hosts': '域名',
   'No host yet. Users get the inbound’s own address.': '暂无域名。用户获得入站自身的地址。',
-  'Disabled': '已禁用',
+  'Disabled': '禁用',
   'Hidden': '已隐藏',
   'Host': '域名',
   'The inbound’s address': '入站的地址',
