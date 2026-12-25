@@ -97,12 +97,14 @@ class XuiApi extends PanelApi {
         return;
       }
       if (r.status == 401 || r.status == 403) {
-        throw ApiException('API token was rejected by the panel.', r.status);
+        throw ApiException('API token was rejected by the panel.', statusCode: r.status,
+            key: 'err_token_rejected');
       }
       throw ApiException(
           'API token not accepted (HTTP ${r.status}). Check the URL and secret path; '
           'token login needs 3X-UI 3.x.',
-          r.status);
+          statusCode: r.status,
+          key: 'err_token_not_accepted', args: {'status': r.status});
     }
     _loggedIn = false;
     _sessions.remove(_sessionKey);
@@ -124,13 +126,15 @@ class XuiApi extends PanelApi {
     }
     if (otp == null && await _wantsTwoFactor()) throw TwoFactorRequired();
     final msg = j is Map ? (j['msg']?.toString() ?? '') : '';
-    if (msg.isNotEmpty) throw ApiException(msg, r.status);
+    if (msg.isNotEmpty) throw ApiException(msg, statusCode: r.status);
     if (r.status == 404) {
       throw ApiException(
           'Panel not found (404). Check the URL, including the secret web base path.',
-          404);
+          statusCode: 404,
+          key: 'err_panel_notfound');
     }
-    throw ApiException('Login failed (HTTP ${r.status}).', r.status);
+    throw ApiException('Login failed (HTTP ${r.status}).', statusCode: r.status,
+        key: 'err_login_failed', args: {'status': r.status});
   }
 
   Future<bool> _wantsTwoFactor() async {
@@ -187,7 +191,8 @@ class XuiApi extends PanelApi {
     if (_tokenMode) {
       r = await go(_authHeaders);
       if (r.status == 401 || r.status == 403) {
-        throw ApiException('API token was rejected by the panel.', r.status);
+        throw ApiException('API token was rejected by the panel.', statusCode: r.status,
+            key: 'err_token_rejected');
       }
     } else {
       await _ensureLogin();
@@ -214,7 +219,8 @@ class XuiApi extends PanelApi {
         form: form, json: json, query: query, upload: upload, timeout: timeout);
     final j = r.json;
     if (!r.ok || j is! Map) {
-      throw ApiException('Unexpected response (HTTP ${r.status}) from $path', r.status);
+      throw ApiException('Unexpected response (HTTP ${r.status}) from $path', statusCode: r.status,
+          key: 'err_unexpected', args: {'status': r.status, 'path': path});
     }
     if (j['success'] != true) {
       throw ApiException((j['msg'] ?? 'Request failed').toString());
@@ -243,7 +249,10 @@ class XuiApi extends PanelApi {
   Future<(String, Uint8List)> download(String path) async {
     final r =
         await _request('GET', _route(path), binary: true, timeout: const Duration(minutes: 3));
-    if (!r.ok) throw ApiException('Download failed (HTTP ${r.status}).', r.status);
+    if (!r.ok) {
+      throw ApiException('Download failed (HTTP ${r.status}).', statusCode: r.status,
+          key: 'err_download', args: {'status': r.status});
+    }
     if (r.disposition == null && r.json is Map && r.json['success'] == false) {
       throw ApiException('${r.json['msg'] ?? 'Download failed'}');
     }
@@ -264,7 +273,7 @@ class XuiApi extends PanelApi {
         continue;
       }
     }
-    throw ApiException('Stop API not found on this panel.');
+    throw ApiException('Stop API not found on this panel.', key: 'err_stop_api');
   }
 
   Future<List<Map<String, dynamic>>> _fetchInbounds() async {
@@ -285,7 +294,8 @@ class XuiApi extends PanelApi {
       if (list == null) {
         throw ApiException(_tokenMode
             ? 'Inbounds API not found or API token not accepted. Check the URL and token.'
-            : 'Inbounds API not found on this panel. Is the panel type correct?');
+            : 'Inbounds API not found on this panel. Is the panel type correct?',
+            key: _tokenMode ? 'err_inbounds_api_v3' : 'err_inbounds_api');
       }
     }
     _rawInbounds = list.map(asMap).toList();
@@ -357,7 +367,7 @@ class XuiApi extends PanelApi {
         continue;
       }
     }
-    throw ApiException('Server status API not found on this panel.');
+    throw ApiException('Server status API not found on this panel.', key: 'err_status_api');
   }
 
   ServerStats _parseStatus(Map<String, dynamic> j) {
@@ -719,7 +729,7 @@ class XuiApi extends PanelApi {
 
   @override
   Future<int> attachClients(int inboundId, List<String> emails) async {
-    if (!await _isV3()) throw ApiException('Needs 3X-UI 3.x.');
+    if (!await _isV3()) throw ApiException('Needs 3X-UI 3.x.', key: 'err_needs_v3');
     final res = asMap(await _call('POST', '/panel/api/clients/bulkAttach', json: {
       'emails': emails,
       'inboundIds': [inboundId],
@@ -750,7 +760,8 @@ class XuiApi extends PanelApi {
     if (await _isV3()) return _createV3(d);
     if (_prefix == null || _rawInbounds.isEmpty) await _fetchInbounds();
     final ib = _rawInbounds.firstWhere((e) => asInt(e['id']) == d.inboundId,
-        orElse: () => throw ApiException('Inbound not found.'));
+        orElse: () => throw ApiException('Inbound not found.',
+            key: 'err_inbound_notfound'));
     final protocol = asStr(ib['protocol']) ?? '';
     final settings = asMap(ib['settings']);
     final existing = asList(settings['clients']).map(asMap).toList();
@@ -781,7 +792,8 @@ class XuiApi extends PanelApi {
         client['password'] =
             is2022 ? randomBase64Key(method.contains('128') ? 16 : 32) : randomString(16);
       default:
-        throw ApiException('Protocol "$protocol" does not support clients.');
+        throw ApiException('Protocol "$protocol" does not support clients.',
+            key: 'err_proto_no_clients', args: {'protocol': protocol});
     }
     client.addAll(_legacyExtra(d.extra));
     await _call('POST', '$_prefix/addClient', form: {
@@ -795,7 +807,7 @@ class XuiApi extends PanelApi {
   /// 3.x: POST /panel/api/clients/add; secrets are generated server-side.
   Future<void> _createV3(UserDraft d) async {
     final ids = d.inboundIds.isNotEmpty ? d.inboundIds.toList() : [if (d.inboundId != null) d.inboundId!];
-    if (ids.isEmpty) throw ApiException('Select at least one inbound.');
+    if (ids.isEmpty) throw ApiException('Select at least one inbound.', key: 'err_select_inbound');
     if (_rawInbounds.isEmpty) await _fetchInbounds();
     // Reuse the flow of existing VLESS clients (e.g. xtls-rprx-vision).
     var flow = '';
@@ -967,7 +979,7 @@ class XuiApi extends PanelApi {
         continue;
       }
     }
-    throw ApiException('Restart API not found on this panel.');
+    throw ApiException('Restart API not found on this panel.', key: 'err_restart_api');
   }
 
   // ---------------------------------------------------------------- inbounds
@@ -978,7 +990,8 @@ class XuiApi extends PanelApi {
   Future<Map<String, dynamic>> rawInbound(int id) async {
     final list = await _fetchInbounds();
     final ib = list.firstWhere((e) => asInt(e['id']) == id,
-        orElse: () => throw ApiException('Inbound not found.'));
+        orElse: () => throw ApiException('Inbound not found.',
+            key: 'err_inbound_notfound'));
     // Deep copy with the JSON-string fields of older panels decoded.
     final copy = asMap(jsonDecode(jsonEncode(ib)));
     for (final k in _jsonFields) {
@@ -1069,7 +1082,8 @@ class XuiApi extends PanelApi {
         continue;
       }
     }
-    throw ApiException('Key generation is not available on this panel.');
+    throw ApiException('Key generation is not available on this panel.',
+        key: 'err_keygen_api');
   }
 
   // ---------------------------------------------------------------- settings
@@ -1091,7 +1105,7 @@ class XuiApi extends PanelApi {
         continue;
       }
     }
-    throw ApiException('Settings API not found on this panel.');
+    throw ApiException('Settings API not found on this panel.', key: 'err_settings_api');
   }
 
   @override
@@ -1133,7 +1147,8 @@ class XuiApi extends PanelApi {
         continue;
       }
     }
-    throw ApiException('Xray settings API not found on this panel.');
+    throw ApiException('Xray settings API not found on this panel.',
+        key: 'err_xray_settings_api');
   }
 
   @override

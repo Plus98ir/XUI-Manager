@@ -51,9 +51,11 @@ class MarzbanApi extends PanelApi {
       return;
     }
     if (r.status == 404) {
-      throw ApiException('Marzban API not found (404). Check the panel URL.', 404);
+      throw ApiException('Marzban API not found (404). Check the panel URL.', statusCode: 404,
+          key: 'err_marzban_notfound');
     }
-    throw ApiException(_detail(j) ?? 'Login failed (HTTP ${r.status}).', r.status);
+    throw ApiException(_detail(j) ?? 'Login failed (HTTP ${r.status}).',
+        statusCode: r.status);
   }
 
   @override
@@ -84,9 +86,9 @@ class MarzbanApi extends PanelApi {
     }
     if (!r.ok) {
       if (r.status == 401) {
-        throw ApiException(_detail(r.json) ?? 'Token is invalid or expired.', 401);
+        throw ApiException(_detail(r.json) ?? 'Token is invalid or expired.', statusCode: 401);
       }
-      throw ApiException(_detail(r.json) ?? 'HTTP ${r.status} on $path', r.status);
+      throw ApiException(_detail(r.json) ?? 'HTTP ${r.status} on $path', statusCode: r.status);
     }
     return r.json;
   }

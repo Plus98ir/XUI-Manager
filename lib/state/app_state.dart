@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../l10n.dart';
 import '../models/models.dart';
 import '../theme.dart';
 
@@ -29,6 +30,7 @@ class AppState extends ChangeNotifier {
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
     locale = Locale(_prefs.getString('lang') ?? 'fa');
+    currentLang = locale.languageCode;
     themeMode = ThemeMode.values.firstWhere(
         (m) => m.name == _prefs.getString('theme'),
         orElse: () => ThemeMode.dark);
@@ -79,6 +81,7 @@ class AppState extends ChangeNotifier {
 
   void setLocale(String code) {
     locale = Locale(code);
+    currentLang = code;
     _prefs.setString('lang', code);
     notifyListeners();
   }

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xui_manager/api/http.dart';
 import 'package:xui_manager/l10n.dart';
 
 // Keys whose Chinese value is intentionally identical to the English source
@@ -120,6 +121,47 @@ void main() {
     test('plain zh is declared alongside fa/en (no separate zh-Hans entry)', () {
       expect(S.supportedLocales.any((l) => l.languageCode == 'zh'), isTrue);
       expect(S.supportedLocales.length, 3);
+    });
+  });
+
+  group('API error localization (resolveError / ApiException.toString)', () {
+    final saved = currentLang;
+    tearDown(() => currentLang = saved);
+
+    test('zh resolves a static error key to Chinese', () {
+      currentLang = 'zh';
+      expect(ApiException('Not supported by this panel.', key: 'err_not_supported').toString(),
+          '该面板不支持此操作。');
+      expect(ApiException('Needs 3X-UI 3.x.', key: 'err_needs_v3').toString(),
+          '需要 3X-UI 3.x。');
+    });
+
+    test('zh substitutes {name} placeholders from args', () {
+      currentLang = 'zh';
+      final e = ApiException('Login failed (HTTP 500).', statusCode: 500,
+          key: 'err_login_failed', args: {'status': 500});
+      expect(e.toString(), '登录失败（HTTP 500）。');
+    });
+
+    test('en keeps the English string verbatim (no zh leak, no regression)', () {
+      currentLang = 'en';
+      expect(ApiException('Needs 3X-UI 3.x.', key: 'err_needs_v3').toString(),
+          'Needs 3X-UI 3.x.');
+      expect(ApiException('Login failed (HTTP 500).', statusCode: 500,
+          key: 'err_login_failed', args: {'status': 500}).toString(),
+          'Login failed (HTTP 500).');
+    });
+
+    test('a panel-returned message with no key passes through untouched', () {
+      currentLang = 'zh';
+      // Panel's own j['msg'] text: never given a key, must stay verbatim.
+      expect(ApiException('invalid credentials').toString(), 'invalid credentials');
+    });
+
+    test('fa keeps its English fallback (only zh is resolved for now)', () {
+      currentLang = 'fa';
+      expect(ApiException('Needs 3X-UI 3.x.', key: 'err_needs_v3').toString(),
+          'Needs 3X-UI 3.x.');
     });
   });
 }

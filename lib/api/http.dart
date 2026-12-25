@@ -3,23 +3,33 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../l10n.dart';
+
 class ApiException implements Exception {
-  ApiException(this.message, [this.statusCode]);
+  /// [message] is the English text (used as-is for `en` and as the fallback).
+  /// When [key] is set, [toString] resolves the error table for the current
+  /// language instead, substituting `{name}` from [args]; dynamic text the
+  /// panel itself returned is passed without a [key] so it stays verbatim.
+  ApiException(this.message, {this.statusCode, this.key, this.args});
 
   final String message;
   final int? statusCode;
+  final String? key;
+  final Map<String, Object?>? args;
 
   @override
-  String toString() => message;
+  String toString() => key == null ? message : resolveError(key!, args, message);
 }
 
 class NotFoundException extends ApiException {
-  NotFoundException(String path) : super('Not found: $path', 404);
+  NotFoundException(String path) : super('Not found: $path', statusCode: 404);
 }
 
 /// The panel wants a two-factor code to sign in.
 class TwoFactorRequired extends ApiException {
-  TwoFactorRequired() : super('This panel needs a two-factor code to sign in.', 401);
+  TwoFactorRequired()
+      : super('This panel needs a two-factor code to sign in.', statusCode: 401,
+            key: 'err_twofactor');
 }
 
 /// One file sent as multipart/form-data, with optional text fields.
@@ -86,14 +96,20 @@ class PanelHttp {
       return await _send(method, uri, headers, json, form, upload)
           .timeout(timeout ?? this.timeout);
     } on TimeoutException {
-      throw ApiException('Connection timed out (${uri.host}).');
+      throw ApiException('Connection timed out (${uri.host}).',
+          key: 'err_timeout', args: {'host': uri.host});
     } on HandshakeException catch (e) {
       throw ApiException(
-          'TLS error: ${e.message}. For self-signed certificates enable "Allow insecure TLS".');
+          'TLS error: ${e.message}. For self-signed certificates enable "Allow insecure TLS".',
+          key: 'err_tls',
+          args: {'detail': e.message});
     } on SocketException catch (e) {
-      throw ApiException('Network error: ${e.osError?.message ?? e.message}');
+      final detail = e.osError?.message ?? e.message;
+      throw ApiException('Network error: $detail',
+          key: 'err_network', args: {'detail': detail});
     } on HttpException catch (e) {
-      throw ApiException('HTTP error: ${e.message}');
+      throw ApiException('HTTP error: ${e.message}',
+          key: 'err_http', args: {'detail': e.message});
     }
   }
 
