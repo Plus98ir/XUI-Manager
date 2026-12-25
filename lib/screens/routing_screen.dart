@@ -11,6 +11,7 @@ import '../utils/xray_template.dart';
 import '../widgets/common.dart';
 import '../widgets/form_section.dart';
 import '../widgets/multi_select_field.dart';
+import '../widgets/single_select_field.dart';
 import '../widgets/soft.dart';
 import 'json_editor_screen.dart';
 import 'server_screens.dart' show saveTextFile;
@@ -197,12 +198,10 @@ class _RoutingScreenState extends State<RoutingScreen> with XrayTemplateEditor {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    DropdownButtonFormField<String>(
-                      initialValue: strategy,
-                      decoration: InputDecoration(labelText: s.t('domain_strategy')),
-                      items: [
-                        for (final v in _strategies) DropdownMenuItem(value: v, child: Text(v)),
-                      ],
+                    SingleSelectField<String>(
+                      label: s.t('domain_strategy'),
+                      options: _strategies,
+                      value: strategy,
                       onChanged: (v) => change(() => t.domainStrategy = v ?? 'AsIs'),
                     ),
                     const SizedBox(height: 10),
@@ -601,23 +600,16 @@ class _RuleFormScreenState extends State<RuleFormScreen> {
               title: s.t('rule_target'),
               icon: Icons.call_split_rounded,
               children: [
-                DropdownButtonFormField<String>(
+                SingleSelectField<String>(
                   key: ValueKey('target#$_rev'),
-                  initialValue: _target,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: s.t('rule_target')),
-                  items: [
-                    for (final t in targets)
-                      DropdownMenuItem(
-                          value: t,
-                          child: Text(t.startsWith('balancer:') ? '⚖ ${t.substring(9)}' : t,
-                              maxLines: 1, overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(
-                      value: _customTarget,
-                      child: Text(s.t('rule_custom_tag'),
-                          style: TextStyle(color: Theme.of(context).colorScheme.primary)),
-                    ),
-                  ],
+                  label: s.t('rule_target'),
+                  options: [...targets, _customTarget],
+                  value: _target,
+                  labelOf: (t) => t == _customTarget
+                      ? s.t('rule_custom_tag')
+                      : (t.startsWith('balancer:') ? '⚖ ${t.substring(9)}' : t),
+                  colorOf: (t) =>
+                      t == _customTarget ? Theme.of(context).colorScheme.primary : null,
                   onChanged: (v) => v == _customTarget
                       ? _typeTarget()
                       : setState(() => _target = v),

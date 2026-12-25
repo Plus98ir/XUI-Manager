@@ -12,6 +12,7 @@ import '../widgets/common.dart';
 import '../widgets/form_section.dart';
 import '../widgets/inbound_picker.dart';
 import '../widgets/map_form.dart';
+import '../widgets/single_select_field.dart';
 import 'user_tools.dart' show renewalFields;
 
 const _trafficResets = ['never', 'hourly', 'daily', 'weekly', 'monthly'];
@@ -447,16 +448,12 @@ class _UserFormScreenState extends State<UserFormScreen> {
 
   Widget _dropdown<T>(String label, T value, List<T> items, String Function(T) text,
           ValueChanged<T> onChanged) =>
-      DropdownButtonFormField<T>(
+      SingleSelectField<T>(
         key: ValueKey('$label$value'),
-        initialValue: value,
-        isExpanded: true,
-        decoration: InputDecoration(labelText: label),
-        items: [
-          for (final i in items)
-            DropdownMenuItem(
-                value: i, child: Text(text(i), maxLines: 1, overflow: TextOverflow.ellipsis)),
-        ],
+        label: label,
+        options: items,
+        value: value,
+        labelOf: text,
         onChanged: (v) {
           if (v != null) setState(() => onChanged(v));
         },
