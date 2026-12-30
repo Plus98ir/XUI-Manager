@@ -38,7 +38,7 @@ TA53aFyGNfSAcrCaJi9QmA9x5W47nPJcf7
 <p align="center">
   <img src="docs/screenshots/home-aurora-zh.webp" width="30%" alt="主页，极光风格（简体中文）">
   <img src="docs/screenshots/settings-zh.webp" width="30%" alt="设置与语言切换（简体中文）">
-  <img src="docs/screenshots/home-frost-en.webp" width="30%" alt="Home, Frost style (English)">
+  <img src="docs/screenshots/home-frost-en.webp" width="30%" alt="主页，冰霜风格（英文）">
 </p>
 
 一款采用玻璃拟态设计的原生 Android 应用，直接通过面板 API 进行管理，无需在服务器上安装任何额外组件：安装应用、添加面板地址并登录即可使用。如果你更习惯面板原本的网页界面，也可以将任意面板作为内置 Web 面板打开——就像面板自己的 PWA，但所有服务器都集中在一个应用里。
@@ -52,7 +52,7 @@ TA53aFyGNfSAcrCaJi9QmA9x5W47nPJcf7
 - **入站管理：** 支持面板提供的所有协议（VLESS、VMess、Trojan、Shadowsocks、Hysteria2、TUIC、WireGuard、AmneziaWG、MTProto、Mixed、HTTP、Tunnel、TUN）以及 Reality 与 TLS。支持克隆、导入与导出、批量操作、订阅排序、Reality 目标监测与扫描、将入站迁移至其他服务器，以及查看每个入站的实时速率。
 - **完整 Xray 配置：** 出站（支持从分享链接导入或 Direct/Block/WARP/SOCKS/HTTP）、带规则导入导出的路由管理、负载均衡器、DNS、WARP、NordVPN、PIA、出站订阅与路由测试工具。
 - **主机与节点：** 管理订阅主机、面板节点（查看各服务器状态与负载）以及订阅负载均衡器。
-- **安全设置：** 修改面板用户名和密码、带二维码的双步验证登录（应用内置验证码生成）、API 令牌管理。
+- **安全设置：** 修改面板用户名和密码、带二维码的双因素认证登录（应用内置验证码生成）、API 令牌管理。
 - **全部面板设置：** 涵盖所有设置分组并支持搜索，包括 Telegram、邮件、Discord、微信、Happ 和 Incy，每个机器人和邮件服务器均提供测试按钮。内置原始 Xray 配置 JSON 编辑器。
 - **Web 面板：** 在应用内直接打开任意面板自己的网页并自动登录，如同面板的 PWA，但一个应用即可管理所有服务器。可为每个面板单独设置默认打开视图。
 - **外观与语言：** 三种玻璃风格（Glass、Aurora、Frost），均支持浅色与深色模式。支持波斯语（含 RTL）、英语和简体中文界面，并支持应用内更新。

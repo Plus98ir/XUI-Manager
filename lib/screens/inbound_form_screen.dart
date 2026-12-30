@@ -195,6 +195,12 @@ class _InboundFormScreenState extends State<InboundFormScreen> {
 
   // ------------------------------------------------------------ field helpers
 
+  /// Labels here are plain English field names (SNI, MTU, Decryption, …) that
+  /// match the panel's own wording. Run them through the inline zh table so
+  /// they localize without touching every call site; keys absent from the
+  /// table (and every other language) render the English source unchanged.
+  String _l(String en) => S.of(context).p(en, en);
+
   Widget _tf(List<String> path, String label,
       {bool number = false,
       String? helper,
@@ -212,8 +218,8 @@ class _InboundFormScreenState extends State<InboundFormScreen> {
       maxLines: maxLines,
       minLines: 1,
       decoration: InputDecoration(
-        labelText: label,
-        helperText: helper,
+        labelText: _l(label),
+        helperText: helper == null ? null : _l(helper),
         helperMaxLines: 3,
         suffixIcon: suffix,
       ),
@@ -231,7 +237,7 @@ class _InboundFormScreenState extends State<InboundFormScreen> {
       textDirection: TextDirection.ltr,
       autocorrect: false,
       decoration: InputDecoration(
-          labelText: label, helperText: helper, helperMaxLines: 2, suffixIcon: suffix),
+          labelText: _l(label), helperText: helper == null ? null : _l(helper), helperMaxLines: 2, suffixIcon: suffix),
       onChanged: (v) =>
           _set(path, v.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList()),
     );
@@ -241,7 +247,7 @@ class _InboundFormScreenState extends State<InboundFormScreen> {
       {String Function(String)? text, void Function(String)? onChanged, String? fallback}) {
     var value = asStr(_get(path)) ?? fallback ?? options.first;
     return SingleSelectField(
-      label: label,
+      label: _l(label),
       options: options,
       value: value,
       labelOf: text,
@@ -260,10 +266,10 @@ class _InboundFormScreenState extends State<InboundFormScreen> {
           {String? subtitle, bool? value, void Function(bool)? onChanged}) =>
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: Text(label),
+        title: Text(_l(label)),
         subtitle: subtitle == null
             ? null
-            : Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+            : Text(_l(subtitle), style: Theme.of(context).textTheme.bodySmall),
         value: value ?? _get(path) == true,
         onChanged: onChanged ?? (v) => setState(() => _set(path, v)),
       );
@@ -1426,7 +1432,7 @@ class _InboundFormScreenState extends State<InboundFormScreen> {
               child: FilledButton.tonalIcon(
                 onPressed: _generateMldsa65,
                 icon: const Icon(Icons.enhanced_encryption_outlined),
-                label: const Text('Get new mldsa65'),
+                label: Text(S.of(context).p('Get new mldsa65', 'دریافت mldsa65 جدید')),
               ),
             ),
             const SizedBox(width: 8),
