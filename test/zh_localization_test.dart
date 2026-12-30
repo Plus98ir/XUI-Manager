@@ -73,8 +73,8 @@ void main() {
   group('zh inline table (p / _zhInline)', () {
     final inlineKeys = _mapKeys(src, 'const _zhInline = {');
 
-    test('_zhInline populated (642 static strings)', () {
-      expect(inlineKeys.length, 642);
+    test('_zhInline populated (892 static strings)', () {
+      expect(inlineKeys.length, 892);
     });
 
     test('every _zhInline key returns its Chinese value, never the raw key', () {
